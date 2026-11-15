@@ -7,7 +7,7 @@ using BenchmarkDotNet.Attributes;
 
 // ASCII 読み取り実装の比較:
 //   Legacy  : Encoding.ASCII.GetString (改善前)
-//   Current : System.Text.Ascii.ToUtf16 + unsafe fixed (現行実装)
+//   Current : String.Create + System.Text.Ascii.ToUtf16 (現行実装)
 [Config(typeof(BenchmarkConfig))]
 public class AsciiReadBenchmark
 {
@@ -38,8 +38,8 @@ public class AsciiReadBenchmark
         return result;
     }
 
-    // ---- Current: Ascii.ToUtf16 + unsafe fixed ----
-    [Benchmark(Description = "Ascii.ToUtf16 (unsafe fixed)")]
+    // ---- Current: String.Create + Ascii.ToUtf16 ----
+    [Benchmark(Description = "String.Create + Ascii.ToUtf16")]
     public string CurrentAsciiToUtf16()
     {
         var result = string.Empty;
@@ -56,16 +56,7 @@ public class AsciiReadBenchmark
         Encoding.ASCII.GetString(bytes.Slice(index, length));
 
     // ---- Current implementation (現行) ----
-    // ReSharper disable once RedundantUnsafeContext
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static unsafe string GetAsciiToUtf16(ReadOnlySpan<byte> bytes, int index, int length)
-    {
-        var slice = bytes.Slice(index, length);
-        var result = new string('\0', length);
-        fixed (char* dest = result)
-        {
-            Ascii.ToUtf16(slice, new Span<char>(dest, length), out _);
-        }
-        return result;
-    }
+    private static string GetAsciiToUtf16(ReadOnlySpan<byte> bytes, int index, int length) =>
+        String.Create(length, bytes.Slice(index, length), static (dest, src) => Ascii.ToUtf16(src, dest, out _));
 }

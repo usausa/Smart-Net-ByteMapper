@@ -150,12 +150,12 @@ public sealed class ByteMapperInputFormatter : InputFormatter
         await body.ReadRecordsAsync(
             elementBinding.Size,
             options.BufferSize,
-            (items, binding: elementBinding),
+            (Items: items, Binding: elementBinding),
             static (s, mem) =>
             {
-                var target = s.binding.Factory();
-                s.binding.Read(mem.Span, target);
-                s.items.Add(target);
+                var target = s.Binding.Factory();
+                s.Binding.Read(mem.Span, target);
+                s.Items.Add(target);
             },
             cancellationToken).ConfigureAwait(false);
 

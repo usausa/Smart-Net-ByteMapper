@@ -20,9 +20,8 @@ public sealed class AsciiConverter
         this.filler = filler;
     }
 
-    // ReSharper disable once RedundantUnsafeContext
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    public unsafe string Read(ReadOnlySpan<byte> buffer)
+    public string Read(ReadOnlySpan<byte> buffer)
     {
         var start = 0;
         var count = size;
@@ -36,13 +35,7 @@ public sealed class AsciiConverter
             return string.Empty;
         }
 
-        var slice = buffer.Slice(start, count);
-        var result = new string('\0', count);
-        fixed (char* dest = result)
-        {
-            Ascii.ToUtf16(slice, new Span<char>(dest, count), out _);
-        }
-        return result;
+        return String.Create(count, buffer.Slice(start, count), static (dest, src) => Ascii.ToUtf16(src, dest, out _));
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]

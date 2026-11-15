@@ -14,7 +14,7 @@ internal sealed class BenchmarkConfig : ManualConfig
     {
         AddDiagnoser(MemoryDiagnoser.Default);
         AddColumn(StatisticColumn.OperationsPerSecond);
-        AddJob(Job.MediumRun.WithJit(Jit.RyuJit).WithPlatform(Platform.X64).WithToolchain(InProcessEmitToolchain.Instance));
+        AddJob(Job.MediumRun.WithJit(Jit.RyuJit).WithPlatform(Platform.X64).WithToolchain(InProcessEmitToolchain.Default));
     }
 }
 #pragma warning restore CA1812
