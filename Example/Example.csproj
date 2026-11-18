@@ -5,7 +5,6 @@
     <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>Example</AssemblyName>
     <RootNamespace>Example</RootNamespace>
-    <CodeAnalysisRuleSet>..\Analyzers.ruleset</CodeAnalysisRuleSet>
     <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
