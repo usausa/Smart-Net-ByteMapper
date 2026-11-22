@@ -226,4 +226,55 @@ public class ByteMapperFormatterTests
         Assert.Equal(8, written.Length);
         Assert.Equal(0x01, written[0]);
     }
+
+    [Theory]
+    [InlineData(typeof(FormatterEntity[]))]
+    [InlineData(typeof(IEnumerable<FormatterEntity>))]
+    public async Task WhenCollectionModelThenReadReturnsElementArray(Type modelType)
+    {
+        var formatter = CreateInputFormatter(withDefault: true, withProfile: false);
+        var body = new byte[16];
+        body[0] = 0x01;
+        body[8] = 0x02;
+        var context = CreateInputContext(CreateHttpContext(profile: null, body), modelType);
+
+        var result = await formatter.ReadRequestBodyAsync(context);
+
+        var model = Assert.IsType<FormatterEntity[]>(result.Model);
+        Assert.Equal(2, model.Length);
+        Assert.Equal(0x01, model[0].Value);
+        Assert.Equal(0x02, model[1].Value);
+    }
+
+    [Fact]
+    public async Task WhenArrayModelThenWriteWritesEachRecord()
+    {
+        var formatter = CreateOutputFormatter(withDefault: true, withProfile: false);
+        var httpContext = CreateHttpContext(profile: null);
+        var value = new[] { new FormatterEntity { Value = 0x01 }, new FormatterEntity { Value = 0x02 } };
+        var context = CreateOutputContext(httpContext, typeof(FormatterEntity[]), value);
+
+        await formatter.WriteResponseBodyAsync(context);
+
+        var written = ((MemoryStream)httpContext.Response.Body).ToArray();
+        Assert.Equal(16, written.Length);
+        Assert.Equal(0x01, written[0]);
+        Assert.Equal(0x02, written[8]);
+    }
+
+    [Fact]
+    public async Task WhenEnumerableModelThenWriteWritesEachRecord()
+    {
+        var formatter = CreateOutputFormatter(withDefault: true, withProfile: false);
+        var httpContext = CreateHttpContext(profile: null);
+        var value = new List<FormatterEntity> { new() { Value = 0x01 }, new() { Value = 0x02 } };
+        var context = CreateOutputContext(httpContext, typeof(List<FormatterEntity>), value);
+
+        await formatter.WriteResponseBodyAsync(context);
+
+        var written = ((MemoryStream)httpContext.Response.Body).ToArray();
+        Assert.Equal(16, written.Length);
+        Assert.Equal(0x01, written[0]);
+        Assert.Equal(0x02, written[8]);
+    }
 }

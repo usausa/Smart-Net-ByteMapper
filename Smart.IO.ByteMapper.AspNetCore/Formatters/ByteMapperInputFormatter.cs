@@ -11,6 +11,7 @@ public sealed class ByteMapperInputFormatter : InputFormatter
 {
     private readonly ByteMapperRegistry registry;
     private readonly ByteMapperFormatterOptions options;
+    private readonly ByteMapperModelShapeResolver shapes = new();
 
     public ByteMapperInputFormatter(ByteMapperRegistry registry, ByteMapperFormatterOptions options)
     {
@@ -23,22 +24,7 @@ public sealed class ByteMapperInputFormatter : InputFormatter
         }
     }
 
-    protected override bool CanReadType(Type type)
-    {
-        if (type.IsArray)
-        {
-            return registry.HasAnyBinding(type.GetElementType()!);
-        }
-
-        // IEnumerable<T>
-        var enumElem = GetEnumerableElementType(type);
-        if (enumElem is not null)
-        {
-            return registry.HasAnyBinding(enumElem);
-        }
-
-        return registry.HasAnyBinding(type);
-    }
+    protected override bool CanReadType(Type type) => registry.HasAnyBinding(shapes.Resolve(type).ElementType);
 
     public override bool CanRead(InputFormatterContext context)
     {
@@ -52,59 +38,25 @@ public sealed class ByteMapperInputFormatter : InputFormatter
             return true;
         }
 
-        return registry.GetBinding(ResolveElementType(context.ModelType)) is not null;
-    }
-
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Type is a well-known registered ByteMapper entity type; interface metadata is preserved by the source generator.")]
-    private static Type? GetEnumerableElementType(Type type)
-    {
-        // IEnumerable<T>
-        if (type.IsGenericType && (type.GetGenericTypeDefinition() == typeof(IEnumerable<>)))
-        {
-            return type.GetGenericArguments()[0];
-        }
-
-        // ReSharper disable once LoopCanBeConvertedToQuery
-        foreach (var iface in type.GetInterfaces())
-        {
-            if (iface.IsGenericType && (iface.GetGenericTypeDefinition() == typeof(IEnumerable<>)))
-            {
-                return iface.GetGenericArguments()[0];
-            }
-        }
-
-        return null;
+        return registry.GetBinding(shapes.Resolve(context.ModelType).ElementType) is not null;
     }
 
     public override async Task<InputFormatterResult> ReadRequestBodyAsync(InputFormatterContext context)
     {
-        var modelType = context.ModelType;
         var httpContext = context.HttpContext;
         var cancellationToken = httpContext.RequestAborted;
         var profile = httpContext.Items[ByteMapperConst.ProfileKey] as Type;
+        var shape = shapes.Resolve(context.ModelType);
+        var binding = GetRequiredBinding(shape.ElementType, profile);
 
-        if (modelType.IsArray)
+        if (shape.IsCollection)
         {
-            var elementType = modelType.GetElementType()!;
-            var binding = GetRequiredBinding(elementType, profile);
-            var result = await ReadArrayAsync(binding, elementType, httpContext.Request.Body, cancellationToken).ConfigureAwait(false);
-            return await InputFormatterResult.SuccessAsync(result).ConfigureAwait(false);
+            var array = await ReadArrayAsync(binding, shape.ElementType, httpContext.Request.Body, cancellationToken).ConfigureAwait(false);
+            return await InputFormatterResult.SuccessAsync(array).ConfigureAwait(false);
         }
 
-        // IEnumerable<T>
-        var enumElemType = GetEnumerableElementType(modelType);
-        if (enumElemType is not null)
-        {
-            var binding = GetRequiredBinding(enumElemType, profile);
-            var result = await ReadArrayAsync(binding, enumElemType, httpContext.Request.Body, cancellationToken).ConfigureAwait(false);
-            return await InputFormatterResult.SuccessAsync(result).ConfigureAwait(false);
-        }
-
-        {
-            var binding = GetRequiredBinding(modelType, profile);
-            var result = await ReadSingleAsync(binding, httpContext.Request.Body, cancellationToken).ConfigureAwait(false);
-            return await InputFormatterResult.SuccessAsync(result).ConfigureAwait(false);
-        }
+        var result = await ReadSingleAsync(binding, httpContext.Request.Body, cancellationToken).ConfigureAwait(false);
+        return await InputFormatterResult.SuccessAsync(result).ConfigureAwait(false);
     }
 
     private ByteMapperBinding GetRequiredBinding(Type elementType, Type? profile)
@@ -112,9 +64,6 @@ public sealed class ByteMapperInputFormatter : InputFormatter
         var binding = profile is not null ? registry.GetBinding(elementType, profile) : registry.GetBinding(elementType);
         return binding ?? throw new InvalidOperationException($"No ByteMapperBinding registered for {elementType.FullName} (profile={(profile is null ? "default" : profile.FullName)}).");
     }
-
-    private static Type ResolveElementType(Type type)
-        => type.IsArray ? type.GetElementType()! : GetEnumerableElementType(type) ?? type;
 
     private static async ValueTask<object?> ReadSingleAsync(
         ByteMapperBinding binding,

@@ -3,7 +3,6 @@ namespace Smart.IO.ByteMapper.AspNetCore.Formatters;
 using System;
 using System.Buffers;
 using System.Collections;
-using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Mvc.Formatters;
@@ -12,6 +11,7 @@ public sealed class ByteMapperOutputFormatter : OutputFormatter
 {
     private readonly ByteMapperRegistry registry;
     private readonly ByteMapperFormatterOptions options;
+    private readonly ByteMapperModelShapeResolver shapes = new();
 
     public ByteMapperOutputFormatter(ByteMapperRegistry registry, ByteMapperFormatterOptions options)
     {
@@ -24,27 +24,8 @@ public sealed class ByteMapperOutputFormatter : OutputFormatter
         }
     }
 
-    protected override bool CanWriteType(Type? type)
-    {
-        if (type is null)
-        {
-            return false;
-        }
-
-        if (type.IsArray)
-        {
-            return registry.HasAnyBinding(type.GetElementType()!);
-        }
-
-        // IEnumerable<T>
-        var enumElem = GetEnumerableElementType(type);
-        if (enumElem is not null)
-        {
-            return registry.HasAnyBinding(enumElem);
-        }
-
-        return registry.HasAnyBinding(type);
-    }
+    protected override bool CanWriteType(Type? type) =>
+        (type is not null) && registry.HasAnyBinding(shapes.Resolve(type).ElementType);
 
     public override bool CanWriteResult(OutputFormatterCanWriteContext context)
     {
@@ -64,28 +45,7 @@ public sealed class ByteMapperOutputFormatter : OutputFormatter
             return true;
         }
 
-        return registry.GetBinding(ResolveElementType(objectType)) is not null;
-    }
-
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Type is a well-known registered ByteMapper entity type; interface metadata is preserved by the source generator.")]
-    private static Type? GetEnumerableElementType(Type type)
-    {
-        // IEnumerable<T>
-        if (type.IsGenericType && (type.GetGenericTypeDefinition() == typeof(IEnumerable<>)))
-        {
-            return type.GetGenericArguments()[0];
-        }
-
-        // ReSharper disable once LoopCanBeConvertedToQuery
-        foreach (var iface in type.GetInterfaces())
-        {
-            if (iface.IsGenericType && (iface.GetGenericTypeDefinition() == typeof(IEnumerable<>)))
-            {
-                return iface.GetGenericArguments()[0];
-            }
-        }
-
-        return null;
+        return registry.GetBinding(shapes.Resolve(objectType).ElementType) is not null;
     }
 
     public override async Task WriteResponseBodyAsync(OutputFormatterWriteContext context)
@@ -99,10 +59,11 @@ public sealed class ByteMapperOutputFormatter : OutputFormatter
         var httpContext = context.HttpContext;
         var cancellationToken = httpContext.RequestAborted;
         var profile = httpContext.Items[ByteMapperConst.ProfileKey] as Type;
+        var shape = shapes.Resolve(objectType);
+        var binding = GetRequiredBinding(shape.ElementType, profile);
 
-        if (objectType.IsArray)
+        if (shape.IsCollection)
         {
-            var binding = GetRequiredBinding(objectType.GetElementType()!, profile);
             if (context.Object is IEnumerable enumerable)
             {
                 await WriteEnumerableAsync(binding, enumerable, httpContext.Response.Body, cancellationToken).ConfigureAwait(false);
@@ -111,25 +72,9 @@ public sealed class ByteMapperOutputFormatter : OutputFormatter
             return;
         }
 
-        // IEnumerable<T>
-        var enumElem = GetEnumerableElementType(objectType);
-        if (enumElem is not null)
+        if (context.Object is not null)
         {
-            var binding = GetRequiredBinding(enumElem, profile);
-            if (context.Object is IEnumerable enumerable)
-            {
-                await WriteEnumerableAsync(binding, enumerable, httpContext.Response.Body, cancellationToken).ConfigureAwait(false);
-            }
-
-            return;
-        }
-
-        {
-            var binding = GetRequiredBinding(objectType, profile);
-            if (context.Object is not null)
-            {
-                await WriteSingleAsync(binding, context.Object, httpContext.Response.Body, cancellationToken).ConfigureAwait(false);
-            }
+            await WriteSingleAsync(binding, context.Object, httpContext.Response.Body, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -138,9 +83,6 @@ public sealed class ByteMapperOutputFormatter : OutputFormatter
         var binding = profile is not null ? registry.GetBinding(elementType, profile) : registry.GetBinding(elementType);
         return binding ?? throw new InvalidOperationException($"No ByteMapperBinding registered for {elementType.FullName} (profile={(profile is null ? "default" : profile.FullName)}).");
     }
-
-    private static Type ResolveElementType(Type type)
-        => type.IsArray ? type.GetElementType()! : GetEnumerableElementType(type) ?? type;
 
     private static async ValueTask WriteSingleAsync(
         ByteMapperBinding binding,
