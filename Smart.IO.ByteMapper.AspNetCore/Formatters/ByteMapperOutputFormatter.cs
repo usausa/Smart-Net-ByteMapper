@@ -94,7 +94,9 @@ public sealed class ByteMapperOutputFormatter : OutputFormatter
         var buffer = ArrayPool<byte>.Shared.Rent(size);
         try
         {
-            binding.Write(value, buffer.AsSpan(0, size));
+            var span = buffer.AsSpan(0, size);
+            span.Clear();
+            binding.Write(value, span);
             await body.WriteAsync(buffer.AsMemory(0, size), cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -119,7 +121,9 @@ public sealed class ByteMapperOutputFormatter : OutputFormatter
 
             foreach (var item in enumerable)
             {
-                elementBinding.Write(item, buffer.AsSpan(pos, elementSize));
+                var span = buffer.AsSpan(pos, elementSize);
+                span.Clear();
+                elementBinding.Write(item, span);
                 pos += elementSize;
 
                 if (pos > limit)

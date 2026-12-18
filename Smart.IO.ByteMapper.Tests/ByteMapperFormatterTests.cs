@@ -3,6 +3,7 @@
 namespace Smart.IO.ByteMapper;
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 
@@ -99,6 +100,13 @@ public class ByteMapperFormatterTests
         {
             ContentType = new StringSegment(MediaType)
         };
+
+    private static void DirtyPool(int size)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(size);
+        buffer.AsSpan().Fill(0xFF);
+        ArrayPool<byte>.Shared.Return(buffer);
+    }
 
     //--------------------------------------------------------------------------------
     // CanRead / CanWriteResult
@@ -276,5 +284,34 @@ public class ByteMapperFormatterTests
         Assert.Equal(16, written.Length);
         Assert.Equal(0x01, written[0]);
         Assert.Equal(0x02, written[8]);
+    }
+
+    [Fact]
+    public async Task WhenPooledBufferIsDirtyThenSingleWriteFillsGapWithZero()
+    {
+        var formatter = CreateOutputFormatter(withDefault: true, withProfile: false);
+        var httpContext = CreateHttpContext(profile: null);
+        var context = CreateOutputContext(httpContext, typeof(FormatterEntity), new FormatterEntity { Value = 0x01 });
+
+        DirtyPool(8);
+        await formatter.WriteResponseBodyAsync(context);
+
+        var written = ((MemoryStream)httpContext.Response.Body).ToArray();
+        Assert.Equal(new byte[] { 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, written);
+    }
+
+    [Fact]
+    public async Task WhenPooledBufferIsDirtyThenArrayWriteFillsGapWithZero()
+    {
+        var formatter = CreateOutputFormatter(withDefault: true, withProfile: false);
+        var httpContext = CreateHttpContext(profile: null);
+        var value = new[] { new FormatterEntity { Value = 0x01 }, new FormatterEntity { Value = 0x02 } };
+        var context = CreateOutputContext(httpContext, typeof(FormatterEntity[]), value);
+
+        DirtyPool(ByteMapperFormatterOptions.DefaultBufferSize);
+        await formatter.WriteResponseBodyAsync(context);
+
+        var written = ((MemoryStream)httpContext.Response.Body).ToArray();
+        Assert.Equal(new byte[] { 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, written);
     }
 }

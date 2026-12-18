@@ -233,7 +233,9 @@ internal sealed class ByteMapperResult<T> : IResult
         var buffer = ArrayPool<byte>.Shared.Rent(size);
         try
         {
-            binding.Write(value, buffer.AsSpan(0, size));
+            var span = buffer.AsSpan(0, size);
+            span.Clear();
+            binding.Write(value, span);
             httpContext.Response.ContentType = "application/octet-stream";
             httpContext.Response.ContentLength = size;
             await httpContext.Response.Body
@@ -269,7 +271,9 @@ internal sealed class ByteMapperArrayResult<T> : IResult
             httpContext.Response.ContentLength = totalSize;
             foreach (var item in values)
             {
-                binding.WriteElement(item, buffer.AsSpan(0, elementSize));
+                var span = buffer.AsSpan(0, elementSize);
+                span.Clear();
+                binding.WriteElement(item, span);
                 await httpContext.Response.Body
                     .WriteAsync(buffer.AsMemory(0, elementSize), httpContext.RequestAborted)
                     .ConfigureAwait(false);

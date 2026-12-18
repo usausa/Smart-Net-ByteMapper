@@ -131,7 +131,7 @@ public sealed class MyRecord { ... }
 
 ## ASP.NET Core Integration
 
-`Smart.IO.ByteMapper.AspNetCore` adds MVC input/output formatters so controllers can directly consume and produce fixed-length binary streams.
+`Smart.IO.ByteMapper.AspNetCore` adds MVC input/output formatters so controllers can directly consume and produce fixed-length binary streams. In responses, gaps that nothing writes to are `0x00`.
 
 ### Setup
 
