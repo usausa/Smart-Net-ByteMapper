@@ -89,6 +89,47 @@ public class NumberTextConverterTests
         Assert.Equal(short.MaxValue, converter.Read(buffer));
     }
 
+    // ---- 既定の Style ----
+
+    [Theory]
+    [InlineData("      12.5")]
+    [InlineData("  1,234.56")]
+    [InlineData("     -0.25")]
+    public void WhenStyleIsOmittedThenDecimalPointCanBeRead(string text)
+    {
+        var buffer = Encoding.ASCII.GetBytes(text);
+
+        Assert.Equal(Decimal.Parse(text, CultureInfo.InvariantCulture), new NumberTextConverter<decimal>(10).Read(buffer));
+        Assert.Equal(Double.Parse(text, CultureInfo.InvariantCulture), new NumberTextConverter<double>(10).Read(buffer));
+        Assert.Equal(Single.Parse(text, CultureInfo.InvariantCulture), new NumberTextConverter<float>(10).Read(buffer));
+    }
+
+    [Fact]
+    public void WhenStyleIsOmittedThenExponentCanBeRead()
+    {
+        var buffer = new byte[10];
+        var converter = new NumberTextConverter<double>(10);
+
+        converter.Write(buffer, 1.5E+20);
+
+        Assert.Equal(1.5E+20, converter.Read(buffer));
+        Assert.Throws<FormatException>(() => new NumberTextConverter<decimal>(10).Read(buffer));
+    }
+
+    [Fact]
+    public void WhenStyleIsOmittedThenIntegerRejectsDecimalPoint()
+    {
+        Assert.Throws<FormatException>(() => new NumberTextConverter<int>(4).Read(" 1.0"u8));
+        Assert.Throws<FormatException>(() => new NumberTextConverter<long>(5).Read("1,234"u8));
+        Assert.Throws<FormatException>(() => new NumberTextConverter<short>(5).Read("1,234"u8));
+    }
+
+    [Fact]
+    public void WhenStyleIsSpecifiedThenSpecifiedStyleIsUsed()
+    {
+        Assert.Throws<FormatException>(() => new NumberTextConverter<decimal>(4, style: NumberStyles.Integer).Read("12.5"u8));
+    }
+
     // ---- decimal ----
 
     [Fact]
@@ -163,5 +204,33 @@ public class NumberTextConverterTests
     {
         var converter = new NumberTextConverter<int>(10);
         Assert.Equal(10, converter.Size);
+    }
+
+    // ---- culture ----
+
+    [Theory]
+    [InlineData(Culture.Current, "     1,5")]
+    [InlineData(Culture.Invariant, "     1.5")]
+    public void WhenCultureIsChangedThenCurrentCultureIsUsed(Culture culture, string expected)
+    {
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("en-US");
+            var converter = new NumberTextConverter<decimal>(8, culture: culture);
+            var buffer = new byte[8];
+            converter.Write(buffer, 1.5m);
+            Assert.Equal("     1.5", Encoding.ASCII.GetString(buffer));
+
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            converter.Write(buffer, 1.5m);
+
+            Assert.Equal(expected, Encoding.ASCII.GetString(buffer));
+            Assert.Equal(1.5m, converter.Read(buffer));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 }

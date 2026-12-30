@@ -1,5 +1,6 @@
 namespace Smart.IO.ByteMapper.Converters;
 
+using System.Buffers;
 using System.Text;
 
 #pragma warning disable IDE0032
@@ -35,7 +36,13 @@ public sealed class AsciiConverter
             return string.Empty;
         }
 
-        return String.Create(count, buffer.Slice(start, count), static (dest, src) => Ascii.ToUtf16(src, dest, out _));
+        return String.Create(count, buffer.Slice(start, count), static (dest, src) =>
+        {
+            if (Ascii.ToUtf16(src, dest, out _) != OperationStatus.Done)
+            {
+                Encoding.ASCII.GetChars(src, dest);
+            }
+        });
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
@@ -50,18 +57,27 @@ public sealed class AsciiConverter
         var destination = buffer[..size];
         if (value.Length >= size)
         {
-            Ascii.FromUtf16(value.AsSpan(0, Size), destination, out _);
+            WriteText(value.AsSpan(0, size), destination);
         }
         else if (padding == Padding.Right)
         {
-            Ascii.FromUtf16(value, destination[..value.Length], out _);
+            WriteText(value, destination[..value.Length]);
             destination[value.Length..].Fill(filler);
         }
         else
         {
             var pad = size - value.Length;
             destination[..pad].Fill(filler);
-            Ascii.FromUtf16(value, destination[pad..], out _);
+            WriteText(value, destination[pad..]);
+        }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static void WriteText(ReadOnlySpan<char> value, Span<byte> destination)
+    {
+        if (Ascii.FromUtf16(value, destination, out _) != OperationStatus.Done)
+        {
+            Encoding.ASCII.GetBytes(value, destination);
         }
     }
 }

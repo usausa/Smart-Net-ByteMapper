@@ -1,5 +1,6 @@
 namespace Smart.IO.ByteMapper.Converters;
 
+using System.Globalization;
 using System.Text;
 
 public class DateTimeTextConverterTests
@@ -171,5 +172,34 @@ public class DateTimeTextConverterTests
     {
         var converter = new DateTimeTextConverter<DateTime>(14, "yyyyMMddHHmmss");
         Assert.Equal(14, converter.Size);
+    }
+
+    // ---- culture ----
+
+    [Theory]
+    [InlineData(Culture.Current, "01 Mai 2024")]
+    [InlineData(Culture.Invariant, "01 May 2024")]
+    public void WhenCultureIsChangedThenCurrentCultureIsUsed(Culture culture, string expected)
+    {
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("en-US");
+            var converter = new DateTimeTextConverter<DateTime>(11, "dd MMM yyyy", culture: culture);
+            var value = new DateTime(2024, 5, 1);
+            var buffer = new byte[11];
+            converter.Write(buffer, value);
+            Assert.Equal("01 May 2024", Encoding.ASCII.GetString(buffer));
+
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            converter.Write(buffer, value);
+
+            Assert.Equal(expected, Encoding.ASCII.GetString(buffer));
+            Assert.Equal(value, converter.Read(buffer));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 }

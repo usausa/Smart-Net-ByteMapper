@@ -70,4 +70,28 @@ public class AsciiConverterAdditionalTests
         var converter = new AsciiConverter(12);
         Assert.Equal(12, converter.Size);
     }
+
+    [Theory]
+    [InlineData(6, Padding.Right, "abあcd", "ab?cd ")]
+    [InlineData(6, Padding.Left, "abあcd", " ab?cd")]
+    [InlineData(3, Padding.Right, "abあcd", "ab?")]
+    [InlineData(4, Padding.Right, "a😀b", "a??b")]
+    public void WhenWriteNonAsciiThenReplaced(int size, Padding padding, string value, string expected)
+    {
+        var converter = new AsciiConverter(size, padding: padding);
+        var buffer = new byte[size];
+        Array.Fill(buffer, (byte)'#');
+        converter.Write(buffer, value);
+
+        Assert.Equal(expected, Encoding.ASCII.GetString(buffer));
+    }
+
+    [Fact]
+    public void WhenReadNonAsciiThenReplaced()
+    {
+        var buffer = new byte[] { (byte)'a', (byte)'b', 0x82, (byte)'c', (byte)'d', (byte)' ' };
+
+        Assert.Equal(new TextConverter(6).Read(buffer), new AsciiConverter(6).Read(buffer));
+        Assert.Equal("ab?cd", new AsciiConverter(6).Read(buffer));
+    }
 }

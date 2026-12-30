@@ -154,7 +154,7 @@ internal static partial class FastDateTimeByteHelper
     //--------------------------------------------------------------------------------
 
     // ReSharper disable once RedundantUnsafeContext
-    public static unsafe bool TryParseDateTime(ReadOnlySpan<byte> bytes, int index, FastDateTimeFormatEntry[] entries, DateTimeKind kind, out DateTime value)
+    public static unsafe bool TryParseDateTime(ReadOnlySpan<byte> bytes, int index, bool hasDatePart, FastDateTimeFormatEntry[] entries, DateTimeKind kind, out DateTime value)
     {
         fixed (byte* pPinned = bytes)
         {
@@ -182,7 +182,12 @@ internal static partial class FastDateTimeByteHelper
                     year = ParseDateTimePart(pBase, length);
                     if (length == 2)
                     {
-                        year += 2000;
+                        year += year switch
+                        {
+                            < 0 => 0,
+                            < 50 => 2000,
+                            _ => 1900
+                        };
                     }
 
                     if ((year > 9999) || (year < 1))
@@ -257,6 +262,12 @@ internal static partial class FastDateTimeByteHelper
 
             if (year == 0)
             {
+                if (!hasDatePart)
+                {
+                    value = CreateToday(hour, minute, second, millisecond, kind);
+                    return true;
+                }
+
                 year = DateTime.Now.Year;
             }
 
@@ -280,6 +291,10 @@ internal static partial class FastDateTimeByteHelper
             return true;
         }
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static DateTime CreateToday(int hour, int minute, int second, int millisecond, DateTimeKind kind) =>
+        new(DateTime.Today.Ticks + (((hour * 3600L) + (minute * 60L) + second) * TimeSpan.TicksPerSecond) + (millisecond * TicksPerMillisecond), kind);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static unsafe int ParseDateTimePart(byte* pBase, int length)

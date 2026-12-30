@@ -1,5 +1,6 @@
 namespace Smart.IO.ByteMapper.Helpers;
 
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -12,13 +13,17 @@ internal static partial class FastNumberByteHelper
     private const int DotDiff = Dot - Num0;
     private const int CommaDiff = Comma - Num0;
 
-    private const int Int32MinValueDiv10 = Int32.MinValue / 10;
-    private const byte Int32MinValueMod10 = Num0 + -(Int32.MinValue % 10);
-    private const long Int64MinValueDiv10 = Int64.MinValue / 10;
-    private const byte Int64MinValueMod10 = (byte)(Num0 + -(Int64.MinValue % 10));
     private const ulong UInt64MaxValueDiv10 = UInt64.MaxValue / 10;
     private const ulong UInt64MaxValueMod10 = UInt64.MaxValue % 10;
     private const ulong UInt64MaxValueDiv10Minus1 = UInt64MaxValueDiv10 - 1;
+
+    private const ulong Int64MinValueMagnitude = 1UL << 63;
+    private const int UInt64SafeDigits = 19;
+
+    private const int Int64MaxLength = 20;
+
+    private const int DecimalMaxScale = 28;
+    private const int DecimalMaxDigits = 29;
 
     private const int NegativeBitFlag = unchecked((int)0x80000000);
 
@@ -49,92 +54,93 @@ internal static partial class FastNumberByteHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static unsafe bool TryParseInt64(ReadOnlySpan<byte> bytes, int index, int length, byte filler, out long value)
     {
+        value = 0L;
+
         fixed (byte* pBase = bytes)
         {
-            var pBytes = pBase + index;
-            value = 0L;
-
-            var i = 0;
-            while ((i < length) && (*(pBytes + i) == filler))
+            var p = pBase + index;
+            var pEnd = p + length;
+            while ((p < pEnd) && (*p == filler))
             {
-                i++;
+                p++;
             }
 
-            if (i == length)
+            if (p == pEnd)
             {
                 return false;
             }
 
-            var sign = *(pBytes + i) == Minus ? -1 : 1;
-            i += sign < 0 ? 1 : 0;
-
-            while (i < length)
+            var negative = *p == Minus;
+            if (negative)
             {
-                var num = *(pBytes + i) - Num0;
-                if (IsValidNumber(num))
-                {
-                    value = (value * 10) + num;
-                    i++;
-                }
-                else
-                {
-                    while ((i < length) && (*(pBytes + i) == filler))
-                    {
-                        i++;
-                    }
-
-                    break;
-                }
+                p++;
             }
 
-            value *= sign;
-            return i == length;
+            var pStart = p;
+            var magnitude = 0UL;
+            while (p < pEnd)
+            {
+                var num = (uint)(*p - Num0);
+                if (num > 9)
+                {
+                    break;
+                }
+
+                magnitude = (magnitude * 10) + num;
+                p++;
+            }
+
+            var count = p - pStart;
+            if (((ulong)(count - 1) >= UInt64SafeDigits) && !IsSafeDigits(pStart, p))
+            {
+                return false;
+            }
+
+            while (p < pEnd)
+            {
+                if (*p != filler)
+                {
+                    return false;
+                }
+
+                p++;
+            }
+
+            if ((magnitude > Int64.MaxValue) && !(negative && (magnitude == Int64MinValueMagnitude)))
+            {
+                return false;
+            }
+
+            value = negative ? -(long)magnitude : (long)magnitude;
+            return true;
         }
     }
 
-    public static unsafe bool TryParseInt32(ReadOnlySpan<byte> bytes, int index, int length, byte filler, out int value)
+    private static unsafe bool IsSafeDigits(byte* p, byte* pEnd)
     {
-        fixed (byte* pBase = bytes)
+        if (p == pEnd)
         {
-            var pBytes = pBase + index;
-            value = 0;
-
-            var i = 0;
-            while ((i < length) && (*(pBytes + i) == filler))
-            {
-                i++;
-            }
-
-            if (i == length)
-            {
-                return false;
-            }
-
-            var sign = *(pBytes + i) == Minus ? -1 : 1;
-            i += sign < 0 ? 1 : 0;
-
-            while (i < length)
-            {
-                var num = *(pBytes + i) - Num0;
-                if (IsValidNumber(num))
-                {
-                    value = (value * 10) + num;
-                    i++;
-                }
-                else
-                {
-                    while ((i < length) && (*(pBytes + i) == filler))
-                    {
-                        i++;
-                    }
-
-                    break;
-                }
-            }
-
-            value *= sign;
-            return i == length;
+            return false;
         }
+
+        while ((pEnd - p > UInt64SafeDigits) && (*p == Num0))
+        {
+            p++;
+        }
+
+        return pEnd - p <= UInt64SafeDigits;
+    }
+
+    public static bool TryParseInt32(ReadOnlySpan<byte> bytes, int index, int length, byte filler, out int value)
+    {
+        if (TryParseInt64(bytes, index, length, filler, out var result) && (result == (int)result))
+        {
+            value = (int)result;
+            return true;
+        }
+
+        value = 0;
+        return false;
     }
 
     public static unsafe void FormatInt32(Span<byte> bytes, int index, int length, int value, Padding padding, bool zerofill, byte filler)
@@ -146,55 +152,58 @@ internal static partial class FastNumberByteHelper
             var pBytes = pBase + index;
             var i = length - 1;
 
-            if ((value == Int32.MinValue) && (i >= 0))
-            {
-                *(pBytes + i--) = Int32MinValueMod10;
-                value = Int32MinValueDiv10;
-            }
-
             var negative = value < 0;
-            if (negative)
-            {
-                value = -value;
-            }
+            var rest = negative ? 0 - (uint)value : (uint)value;
 
-            while ((i >= 1) && (value >= 10))
+            while ((i >= 1) && (rest >= 10))
             {
-                var q = value / 100;
-                var r = value - (q * 100);
+                var q = rest / 100;
+                var r = rest - (q * 100);
                 var pair = Unsafe.Add(ref pTable, r);
                 *(pBytes + i--) = (byte)pair;
                 *(pBytes + i--) = (byte)(pair >> 8);
-                value = q;
+                rest = q;
             }
 
-            if (value > 0)
+            if ((rest > 0) || (i == length - 1))
             {
-                if (i >= 0)
+                if ((rest >= 10) || (i < 0))
                 {
-                    *(pBytes + i--) = (byte)(Num0 + value);
+                    WriteOverflow(bytes, index, length, value);
+                    return;
                 }
+
+                *(pBytes + i--) = (byte)(Num0 + rest);
+            }
+
+            if (negative)
+            {
+                if (i < 0)
+                {
+                    WriteOverflow(bytes, index, length, value);
+                    return;
+                }
+
+                if (zerofill)
+                {
+                    while (i > 0)
+                    {
+                        *(pBytes + i--) = Num0;
+                    }
+                }
+
+                *(pBytes + i--) = Minus;
             }
 
             if (zerofill)
             {
-                while (i >= (negative ? 1 : 0))
+                while (i >= 0)
                 {
                     *(pBytes + i--) = Num0;
-                }
-
-                if (negative && (i >= 0))
-                {
-                    *pBytes = Minus;
                 }
             }
             else if (padding == Padding.Left)
             {
-                if (negative && (i >= 0))
-                {
-                    *(pBytes + i--) = Minus;
-                }
-
                 while (i >= 0)
                 {
                     *(pBytes + i--) = filler;
@@ -202,11 +211,6 @@ internal static partial class FastNumberByteHelper
             }
             else
             {
-                if (negative && (i >= 0))
-                {
-                    *(pBytes + i--) = Minus;
-                }
-
                 if (i >= 0)
                 {
                     var size = length - (i + 1);
@@ -230,55 +234,58 @@ internal static partial class FastNumberByteHelper
             var pBytes = pBase + index;
             var i = length - 1;
 
-            if ((value == Int64.MinValue) && (i >= 0))
-            {
-                *(pBytes + i--) = Int64MinValueMod10;
-                value = Int64MinValueDiv10;
-            }
-
             var negative = value < 0;
-            if (negative)
-            {
-                value = -value;
-            }
+            var rest = negative ? 0 - (ulong)value : (ulong)value;
 
-            while ((i >= 1) && (value >= 10))
+            while ((i >= 1) && (rest >= 10))
             {
-                var q = value / 100;
-                var r = value - (q * 100);
+                var q = rest / 100;
+                var r = rest - (q * 100);
                 var pair = Unsafe.Add(ref pTable, (int)r);
                 *(pBytes + i--) = (byte)pair;
                 *(pBytes + i--) = (byte)(pair >> 8);
-                value = q;
+                rest = q;
             }
 
-            if (value > 0)
+            if ((rest > 0) || (i == length - 1))
             {
-                if (i >= 0)
+                if ((rest >= 10) || (i < 0))
                 {
-                    *(pBytes + i--) = (byte)(Num0 + value);
+                    WriteOverflow(bytes, index, length, value);
+                    return;
                 }
+
+                *(pBytes + i--) = (byte)(Num0 + rest);
+            }
+
+            if (negative)
+            {
+                if (i < 0)
+                {
+                    WriteOverflow(bytes, index, length, value);
+                    return;
+                }
+
+                if (zerofill)
+                {
+                    while (i > 0)
+                    {
+                        *(pBytes + i--) = Num0;
+                    }
+                }
+
+                *(pBytes + i--) = Minus;
             }
 
             if (zerofill)
             {
-                while (i >= (negative ? 1 : 0))
+                while (i >= 0)
                 {
                     *(pBytes + i--) = Num0;
-                }
-
-                if (negative && (i >= 0))
-                {
-                    *pBytes = Minus;
                 }
             }
             else if (padding == Padding.Left)
             {
-                if (negative && (i >= 0))
-                {
-                    *(pBytes + i--) = Minus;
-                }
-
                 while (i >= 0)
                 {
                     *(pBytes + i--) = filler;
@@ -286,11 +293,6 @@ internal static partial class FastNumberByteHelper
             }
             else
             {
-                if (negative && (i >= 0))
-                {
-                    *(pBytes + i--) = Minus;
-                }
-
                 if (i >= 0)
                 {
                     var size = length - (i + 1);
@@ -303,6 +305,14 @@ internal static partial class FastNumberByteHelper
                 }
             }
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void WriteOverflow(Span<byte> bytes, int index, int length, long value)
+    {
+        Span<byte> buffer = stackalloc byte[Int64MaxLength];
+        value.TryFormat(buffer, out _, default, CultureInfo.InvariantCulture);
+        buffer[..length].CopyTo(bytes[index..]);
     }
 
     private struct DecimalMantissa
@@ -368,7 +378,7 @@ internal static partial class FastNumberByteHelper
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Increment()
+        public bool Increment()
         {
             if (lomid < UInt64.MaxValue)
             {
@@ -379,6 +389,8 @@ internal static partial class FastNumberByteHelper
                 lomid = 0;
                 hi++;
             }
+
+            return hi <= UInt32.MaxValue;
         }
     }
 
@@ -404,6 +416,13 @@ internal static partial class FastNumberByteHelper
             var negative = *(pBytes + i) == '-';
             i += negative ? 1 : 0;
 
+            var zeroStart = i;
+            while ((i < length) && (*(pBytes + i) == Num0))
+            {
+                i++;
+            }
+
+            var hasZero = i > zeroStart;
             var count = 0;
             var dotPos = -1;
             while (i < length)
@@ -449,19 +468,26 @@ internal static partial class FastNumberByteHelper
 
             if (dotPos != -1)
             {
+                var limit = Min(DecimalMaxDigits, dotPos + DecimalMaxScale);
                 while (i < length)
                 {
                     var num = *(pBytes + i) - 0x30;
                     if (IsValidNumber(num))
                     {
-                        if (count >= 29)
+                        if (count >= limit)
                         {
-                            if (num > 4)
+                            if ((num > 4) && !mantissa.Increment())
                             {
-                                mantissa.Increment();
+                                return false;
                             }
 
-                            break;
+                            do
+                            {
+                                i++;
+                            }
+                            while ((i < length) && IsValidNumber(*(pBytes + i) - 0x30));
+
+                            continue;
                         }
 
                         // 29 digits can exceed the 96-bit mantissa; overflow must fail like the integer loop.
@@ -495,6 +521,11 @@ internal static partial class FastNumberByteHelper
 
                     i++;
                 }
+            }
+
+            if ((count == 0) && !hasZero)
+            {
+                return false;
             }
 
             value = new decimal(
@@ -600,6 +631,25 @@ internal static partial class FastNumberByteHelper
             }
         }
 
+        if (workPointer >= workSize)
+        {
+            workPointer = workSize;
+            negative = false;
+        }
+
+        var integerDigits = Math.Max(workSize - workPointer - Min(scale, decimalScale), 1);
+        var required = (negative ? 1 : 0) + integerDigits + (scale > 0 ? scale + 1 : 0);
+        if (groupingSize > 0)
+        {
+            required += (integerDigits - 1) / groupingSize;
+        }
+
+        if (required > length)
+        {
+            WriteOverflow(bytes, index, length, value, scale, groupingSize, required);
+            return;
+        }
+
         fixed (byte* pBase = bytes)
         {
             var pBytes = pBase + index;
@@ -607,15 +657,13 @@ internal static partial class FastNumberByteHelper
 
             if (scale > 0)
             {
-                var dotPos = length - scale - 1;
-
-                var limit = Min(scale - decimalScale, i + 1);
+                var limit = scale - decimalScale;
                 for (var j = 0; j < limit; j++)
                 {
                     *(pBytes + i--) = Num0;
                 }
 
-                limit = Min(i - dotPos, i + 1);
+                limit = Min(scale, decimalScale);
                 for (var j = 0; j < limit; j++)
                 {
                     if (workPointer < workSize)
@@ -628,100 +676,76 @@ internal static partial class FastNumberByteHelper
                     }
                 }
 
-                if ((i == dotPos) && (i >= 0))
-                {
-                    *(pBytes + i--) = Dot;
-                }
+                *(pBytes + i--) = Dot;
             }
 
             var groupingCount = 0;
 
-            if ((workPointer == workSize) && (i >= 0))
+            if (workPointer == workSize)
             {
                 *(pBytes + i--) = Num0;
+                groupingCount++;
+            }
+            else if (groupingSize <= 0)
+            {
+                var limit = workSize - workPointer;
+                for (var j = 0; j < limit; j++)
+                {
+                    *(pBytes + i--) = (byte)(Num0 + work[workPointer++]);
+                }
             }
             else
             {
-                if (groupingSize <= 0)
+                while (workPointer < workSize)
                 {
-                    var limit = Min(workSize - workPointer, i + 1);
-                    for (var j = 0; j < limit; j++)
+                    if (groupingCount == groupingSize)
                     {
-                        *(pBytes + i--) = (byte)(Num0 + work[workPointer++]);
+                        *(pBytes + i--) = Comma;
+                        groupingCount = 0;
                     }
-                }
-                else
-                {
-                    while ((workPointer < workSize) && (i >= 0))
-                    {
-                        if (groupingCount == groupingSize)
-                        {
-                            *(pBytes + i--) = Comma;
-                            groupingCount = 0;
-                        }
 
-                        if (i >= 0)
-                        {
-                            *(pBytes + i--) = (byte)(Num0 + work[workPointer++]);
-                            groupingCount++;
-                        }
-                    }
+                    *(pBytes + i--) = (byte)(Num0 + work[workPointer++]);
+                    groupingCount++;
                 }
             }
 
             if (zerofill)
             {
                 var end = negative ? 1 : 0;
-                if (groupingSize <= 0)
+                while (i >= end)
                 {
-                    while (i >= end)
+                    if (groupingCount == groupingSize)
+                    {
+                        *(pBytes + i--) = Comma;
+                        groupingCount = 0;
+                    }
+                    else
                     {
                         *(pBytes + i--) = Num0;
-                    }
-                }
-                else
-                {
-                    while (i >= end)
-                    {
-                        if (groupingCount == groupingSize)
-                        {
-                            *(pBytes + i--) = Comma;
-                            groupingCount = 0;
-                        }
-
-                        if (i >= end)
-                        {
-                            *(pBytes + i--) = Num0;
-                            groupingCount++;
-                        }
+                        groupingCount++;
                     }
                 }
 
-                if (negative && (i >= 0))
+                if (negative)
                 {
                     *pBytes = Minus;
                 }
             }
-            else if (padding == Padding.Left)
-            {
-                if (negative && (i >= 0))
-                {
-                    *(pBytes + i--) = Minus;
-                }
-
-                while (i >= 0)
-                {
-                    *(pBytes + i--) = filler;
-                }
-            }
             else
             {
-                if (negative && (i >= 0))
+                if (negative)
                 {
                     *(pBytes + i--) = Minus;
                 }
 
-                if (i >= 0)
+                if (padding == Padding.Left)
+                {
+                    while (i >= 0)
+                    {
+                        *(pBytes + i--) = filler;
+                    }
+                }
+                else if (i >= 0)
                 {
                     var size = length - (i + 1);
                     Buffer.MemoryCopy(pBytes + i + 1, pBytes, size, size);
@@ -733,6 +757,14 @@ internal static partial class FastNumberByteHelper
                 }
             }
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void WriteOverflow(Span<byte> bytes, int index, int length, decimal value, byte scale, int groupingSize, int required)
+    {
+        Span<byte> buffer = stackalloc byte[required];
+        FormatDecimal(buffer, 0, required, value, scale, groupingSize, Padding.Left, false, 0);
+        buffer[..length].CopyTo(bytes[index..]);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

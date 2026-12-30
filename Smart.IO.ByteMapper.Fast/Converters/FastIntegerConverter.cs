@@ -38,7 +38,7 @@ public sealed class FastIntegerConverter<T>
 
         if (typeof(T) == typeof(short))
         {
-            if (FastNumberByteHelper.TryParseInt32(buffer, 0, size, filler, out var result))
+            if (FastNumberByteHelper.TryParseInt32(buffer, 0, size, filler, out var result) && (result == (short)result))
             {
                 var s = (short)result;
                 return Unsafe.As<short, T>(ref s);
@@ -57,7 +57,7 @@ public sealed class FastIntegerConverter<T>
             return null;
         }
 
-        return null;
+        throw new NotSupportedException($"Unsupported type: {typeof(T)}");
     }
     // ReSharper restore DuplicatedStatements
 
@@ -83,6 +83,10 @@ public sealed class FastIntegerConverter<T>
         {
             var v = value.Value;
             FastNumberByteHelper.FormatInt64(buffer, 0, size, Unsafe.As<T, long>(ref v), padding, zerofill, filler);
+        }
+        else
+        {
+            throw new NotSupportedException($"Unsupported type: {typeof(T)}");
         }
     }
 }

@@ -17,7 +17,7 @@ public sealed class NumberTextConverter<T>
     private readonly Encoding encoding;
     private readonly string? format;
     private readonly NumberStyles style;
-    private readonly IFormatProvider provider;
+    private readonly IFormatProvider? provider;
     private readonly int readCharCount;
     private readonly int writeCharCount;
     private readonly int writeByteCount;
@@ -31,7 +31,7 @@ public sealed class NumberTextConverter<T>
         byte filler = 0x20,
         int codePage = CodePages.Ascii,
         string? format = null,
-        NumberStyles style = NumberStyles.Integer,
+        NumberStyles? style = null,
         Culture culture = Culture.Invariant)
     {
         size = length;
@@ -40,11 +40,26 @@ public sealed class NumberTextConverter<T>
         this.trim = trim;
         this.padding = padding;
         this.filler = filler;
-        this.style = style;
-        provider = culture == Culture.Invariant ? CultureInfo.InvariantCulture : CultureInfo.CurrentCulture;
+        this.style = style ?? ResolveDefaultStyle();
+        provider = culture == Culture.Invariant ? CultureInfo.InvariantCulture : null;
         readCharCount = encoding.GetMaxCharCount(size);
         writeCharCount = Math.Max(size, 48);
         writeByteCount = encoding.GetMaxByteCount(writeCharCount);
+    }
+
+    internal static NumberStyles ResolveDefaultStyle()
+    {
+        if (typeof(T) == typeof(decimal))
+        {
+            return NumberStyles.Number;
+        }
+
+        if ((typeof(T) == typeof(float)) || (typeof(T) == typeof(double)))
+        {
+            return NumberStyles.Float | NumberStyles.AllowThousands;
+        }
+
+        return NumberStyles.Integer;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -83,4 +83,28 @@ public class FastUnicodeConverterAdditionalTests
         var converter = new FastUnicodeConverter(20);
         Assert.Equal(20, converter.Size);
     }
+
+    // ---- 奇数長・サロゲートペア ----
+
+    [Fact]
+    public void WhenLengthIsOddThenThrows()
+    {
+        Assert.Throws<ArgumentException>(static () => new FastUnicodeConverter(5));
+    }
+
+    [Theory]
+    [InlineData(4, Padding.Right, "A😀", "A")]
+    [InlineData(4, Padding.Left, "A😀", "A")]
+    [InlineData(6, Padding.Right, "A😀B", "A😀")]
+    [InlineData(2, Padding.Right, "😀", "")]
+    public void WhenWriteExceedsSizeThenSurrogatePairIsNotSplit(int size, Padding padding, string value, string expected)
+    {
+        var converter = new FastUnicodeConverter(size, padding: padding);
+        var buffer = new byte[size];
+        Array.Fill(buffer, (byte)'#');
+        converter.Write(buffer, value);
+
+        Assert.DoesNotContain((byte)'#', buffer);
+        Assert.Equal(expected, converter.Read(buffer));
+    }
 }

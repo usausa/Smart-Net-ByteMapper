@@ -35,6 +35,7 @@
 | SBM0302 | ❌ Error | Layout extends past the size given to `[Map]` | Enlarge `Map(size)`, or shorten the layout |
 | SBM0303 | ⚠️ Warning | Member size is not statically known, so overlap and size validation skip the member | Use a member type with a statically known size if validation is needed |
 | SBM0304 | ⚠️ Warning | Two member ranges overlap in the layout | Adjust the offsets so that the ranges do not overlap |
+| SBM0305 | ❌ Error | Length of `[MapFastUnicode]` is odd (UTF-16 uses 2 bytes per unit) | Specify an even length |
 
 ## Generation
 

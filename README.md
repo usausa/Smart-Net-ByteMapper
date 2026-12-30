@@ -67,6 +67,9 @@ internal static partial class SampleDataMappers
 ### 3. Read and write
 
 ```csharp
+// Required once at startup to use code pages such as 932
+Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
 var record = new SampleData
 {
     Code = "ABC0001",

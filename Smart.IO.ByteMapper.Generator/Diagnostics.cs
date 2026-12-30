@@ -154,6 +154,15 @@ internal static class Diagnostics
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
+    public static DiagnosticDescriptor OddUnicodeLength { get; } = new(
+        id: "SBM0305",
+        title: "UTF-16 length is odd",
+        messageFormat: "Length of UTF-16 text must be even. method=[{0}], property=[{1}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
     // Generation (04xx)
 
     public static DiagnosticDescriptor HintNameCollision { get; } = new(

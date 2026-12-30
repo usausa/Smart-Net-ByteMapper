@@ -686,6 +686,44 @@ public class DiagnosticTests
         Assert.Contains(diagnostics, static d => d.Id == "SBM0302");
     }
 
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(6, false)]
+    public void Sbm0305OddUnicodeLengthEmitsDiagnostic(int length, bool expected)
+    {
+        var source = $$"""
+            using System;
+            using Smart.IO.ByteMapper;
+
+            [Map(10, UseDelimiter = false)]
+            public sealed class UnicodeRecord
+            {
+                [MapFastUnicode(0, {{length}})]
+                public string Name { get; set; } = default!;
+            }
+
+            [MapProfile(10)]
+            [MapFastUnicodeMember(nameof(UnicodeRecord.Name), 0, {{length}})]
+            public sealed class UnicodeProfile
+            {
+            }
+
+            public static partial class UnicodeMappers
+            {
+                [ByteReader]
+                public static partial void Read(ReadOnlySpan<byte> buffer, UnicodeRecord target);
+
+                [ByteWriter(Profile = typeof(UnicodeProfile))]
+                public static partial void Write(Span<byte> buffer, UnicodeRecord source);
+            }
+            """;
+
+        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
+
+        Assert.Equal(expected ? 2 : 0, diagnostics.Count(static d => d.Id == "SBM0305"));
+        Assert.DoesNotContain(diagnostics, static d => (d.Id != "SBM0305") && d.Id.StartsWith("SBM", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Sbm0303UnknownMemberSizeEmitsDiagnostic()
     {

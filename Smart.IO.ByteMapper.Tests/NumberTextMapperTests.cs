@@ -38,8 +38,29 @@ internal sealed class StrictNumberRecord
     public int Qty { get; set; }
 }
 
+// ---- Style を書かない小数と、整数だけに絞った小数 ----
+
+[Map(30, UseDelimiter = false)]
+internal sealed class DefaultStyleRecord
+{
+    [MapNumberText<decimal>(0, 10)]
+    public decimal DecimalValue { get; set; }
+
+    [MapNumberText<double>(10, 10)]
+    public double DoubleValue { get; set; }
+
+    [MapNumberText<decimal>(20, 10, Style = NumberStyles.Integer)]
+    public decimal IntegerOnlyValue { get; set; }
+}
+
 internal static partial class NumberTextMappers
 {
+    [ByteReader]
+    public static partial void ReadDefaultStyle(ReadOnlySpan<byte> buffer, DefaultStyleRecord target);
+
+    [ByteWriter]
+    public static partial void WriteDefaultStyle(Span<byte> buffer, DefaultStyleRecord source);
+
     [ByteReader]
     public static partial void Read(ReadOnlySpan<byte> buffer, NullableNumberRecord target);
 
@@ -55,6 +76,38 @@ internal static partial class NumberTextMappers
 
 public class NumberTextMapperTests
 {
+    [Fact]
+    public void WhenStyleIsOmittedThenWrittenDecimalCanBeRead()
+    {
+        var buffer = new byte[30];
+        NumberTextMappers.WriteDefaultStyle(buffer, new DefaultStyleRecord { DecimalValue = 12.5m, DoubleValue = -0.25, IntegerOnlyValue = 3m });
+
+        var restored = new DefaultStyleRecord();
+        NumberTextMappers.ReadDefaultStyle(buffer, restored);
+
+        Assert.Equal(12.5m, restored.DecimalValue);
+        Assert.Equal(-0.25, restored.DoubleValue);
+        Assert.Equal(3m, restored.IntegerOnlyValue);
+    }
+
+    [Fact]
+    public void WhenStyleIsSpecifiedThenDecimalPointIsRejected()
+    {
+        var buffer = new byte[30];
+        NumberTextMappers.WriteDefaultStyle(buffer, new DefaultStyleRecord { IntegerOnlyValue = 1.5m });
+
+        Assert.Throws<FormatException>(() => NumberTextMappers.ReadDefaultStyle(buffer, new DefaultStyleRecord()));
+    }
+
+    [Fact]
+    public void WhenStyleIsOmittedThenAttributeStyleFollowsType()
+    {
+        Assert.Equal(NumberStyles.Number, new MapNumberTextAttribute<decimal>(0, 1).Style);
+        Assert.Equal(NumberStyles.Float | NumberStyles.AllowThousands, new MapNumberTextAttribute<double>(0, 1).Style);
+        Assert.Equal(NumberStyles.Float | NumberStyles.AllowThousands, new MapNumberTextAttribute<float>(0, 1).Style);
+        Assert.Equal(NumberStyles.Integer, new MapNumberTextAttribute<int>(0, 1).Style);
+    }
+
     [Fact]
     public void WhenWriteNullsThenFieldsAreAllFiller()
     {

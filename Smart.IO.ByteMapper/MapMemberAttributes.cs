@@ -222,7 +222,7 @@ public abstract class MapNumberTextAttributeBase<T> : ByteMapperPropertyAttribut
 
     public string? Format { get; init; }
 
-    public NumberStyles Style { get; init; } = NumberStyles.Integer;
+    public NumberStyles Style { get; init; } = NumberTextConverter<T>.ResolveDefaultStyle();
 
     public Culture Culture { get; init; } = Culture.Invariant;
 

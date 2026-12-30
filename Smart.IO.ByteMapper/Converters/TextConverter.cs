@@ -3,6 +3,7 @@ namespace Smart.IO.ByteMapper.Converters;
 using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Unicode;
 
 #pragma warning disable IDE0032
 public sealed class TextConverter
@@ -12,6 +13,9 @@ public sealed class TextConverter
     private readonly Padding padding;
     private readonly byte filler;
     private readonly Encoding encoding;
+    private readonly int codePage;
+    private readonly bool isSingleByte;
+    private readonly bool isDoubleByte;
 
     public int Size => size;
 
@@ -19,6 +23,9 @@ public sealed class TextConverter
     {
         size = length;
         encoding = ByteMapperHelpers.ResolveEncoding(codePage);
+        this.codePage = encoding.CodePage;
+        isSingleByte = encoding.IsSingleByte;
+        isDoubleByte = this.codePage is 932 or 936 or 949 or 950;
         this.trim = trim;
         this.padding = padding;
         this.filler = filler;
@@ -50,26 +57,113 @@ public sealed class TextConverter
             return;
         }
 
-        var maxByteCount = encoding.GetMaxByteCount(value.Length);
+        if (codePage == CodePages.Utf8)
+        {
+            Utf8.FromUtf16(value, destination[..size], out _, out var written);
+            FillPadding(destination[..size], written);
+            return;
+        }
+
+        var source = value.AsSpan();
+        if (isDoubleByte)
+        {
+            if (source.Length <= size / 2)
+            {
+                FillPadding(destination[..size], encoding.GetBytes(source, destination));
+                return;
+            }
+
+            if (source.Length > size)
+            {
+                source = source[..size];
+            }
+        }
+
+        var maxByteCount = encoding.GetMaxByteCount(source.Length);
         if (maxByteCount <= ByteMapperHelpers.StackallocByteThreshold)
         {
-            WriteCore(destination, value, stackalloc byte[maxByteCount]);
+            WriteCore(destination, source, stackalloc byte[maxByteCount]);
         }
         else
         {
-            WriteWithPooledBuffer(destination, value, maxByteCount);
+            WriteWithPooledBuffer(destination, source, maxByteCount);
+        }
+    }
+
+    private void FillPadding(Span<byte> destination, int count)
+    {
+        if (count == destination.Length)
+        {
+            return;
+        }
+
+        if (padding == Padding.Right)
+        {
+            destination[count..].Fill(filler);
+        }
+        else
+        {
+            var pad = destination.Length - count;
+            destination[..count].CopyTo(destination[pad..]);
+            destination[..pad].Fill(filler);
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void WriteCore(Span<byte> destination, string value, Span<byte> encoded)
+    private void WriteCore(Span<byte> destination, ReadOnlySpan<char> value, Span<byte> encoded)
     {
         var count = encoding.GetBytes(value, encoded);
+        if ((count > size) && !isSingleByte)
+        {
+            count = isDoubleByte && (count == value.Length * 2) ? size & ~1 : TruncateCharacter(value, encoded);
+        }
+
         ByteMapperHelpers.CopyWithPadding(encoded[..count], destination, size, padding, filler);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void WriteWithPooledBuffer(Span<byte> destination, string value, int maxByteCount)
+    private int TruncateCharacter(ReadOnlySpan<char> value, Span<byte> encoded)
+    {
+        if (!isDoubleByte)
+        {
+            return encoding.GetBytes(value[..FindFitLength(value)], encoded);
+        }
+
+        var start = size;
+        while ((start > 0) && IsLeadByte(codePage, encoded[start - 1]))
+        {
+            start--;
+        }
+
+        return size - ((size - start) & 1);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsLeadByte(int codePage, byte value) =>
+        (value >= 0x81) && ((codePage == 932) ? value is < 0xA0 or (>= 0xE0 and <= 0xFC) : value <= 0xFE);
+
+    private int FindFitLength(ReadOnlySpan<char> value)
+    {
+        var low = 0;
+        var high = Math.Min(value.Length, size + 1);
+        while (high - low > 1)
+        {
+            var middle = (low + high) / 2;
+            if (encoding.GetByteCount(value[..middle]) <= size)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return (low > 0) && Char.IsSurrogatePair(value[low - 1], value[low]) ? low - 1 : low;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WriteWithPooledBuffer(Span<byte> destination, ReadOnlySpan<char> value, int maxByteCount)
     {
         var encoded = ArrayPool<byte>.Shared.Rent(maxByteCount);
         try

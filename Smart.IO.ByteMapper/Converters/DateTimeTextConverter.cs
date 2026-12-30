@@ -15,7 +15,7 @@ public sealed class DateTimeTextConverter<T>
     private readonly Encoding encoding;
     private readonly string format;
     private readonly DateTimeStyles style;
-    private readonly IFormatProvider provider;
+    private readonly IFormatProvider? provider;
     private readonly int readCharCount;
     private readonly int writeCharCount;
     private readonly int writeByteCount;
@@ -34,7 +34,7 @@ public sealed class DateTimeTextConverter<T>
         this.format = format;
         encoding = ByteMapperHelpers.ResolveEncoding(codePage);
         this.style = style;
-        provider = culture == Culture.Invariant ? CultureInfo.InvariantCulture : CultureInfo.CurrentCulture;
+        provider = culture == Culture.Invariant ? CultureInfo.InvariantCulture : null;
         this.filler = filler;
         readCharCount = encoding.GetMaxCharCount(size);
         writeCharCount = Math.Max(size, 64);

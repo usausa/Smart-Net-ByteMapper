@@ -25,6 +25,7 @@ internal static class ByteMapperModelBuilder
     private const string MapConstantAttributeName = "Smart.IO.ByteMapper.MapConstantAttribute";
     private const string ByteMapperPropertyAttributeOpenName = "Smart.IO.ByteMapper.ByteMapperPropertyAttribute`1";
     private const string ConverterSupportedTypesAttributeName = "Smart.IO.ByteMapper.ConverterSupportedTypesAttribute";
+    private const string FastUnicodeConverterFullyQualifiedName = "global::Smart.IO.ByteMapper.Converters.FastUnicodeConverter";
     private const string SetsRequiredMembersAttributeName = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
     private const string MethodImplAttributeName = "System.Runtime.CompilerServices.MethodImplAttribute";
 
@@ -583,6 +584,11 @@ internal static class ByteMapperModelBuilder
             ? attr.ConstructorArguments[leadingCtorArgs]
             : null;
         var (sizeKind, constSize) = DetermineConverterSize(converterType, firstConverterArg);
+        if ((constSize % 2 != 0) && (constSize is not null) && (converterFqn == FastUnicodeConverterFullyQualifiedName))
+        {
+            errors.Add(new DiagnosticInfo(Diagnostics.OddUnicodeLength, syntax.Identifier.GetLocation(), methodSymbol.Name, targetProp.Name));
+            return null;
+        }
 
         var fieldName = $"Converter0_{propertyIndex}"; // MethodIndex will be fixed in MapperSourceBuilder / メソッドインデックスはソースビルダーで確定される
         var converterCall = new ConverterCallModel(

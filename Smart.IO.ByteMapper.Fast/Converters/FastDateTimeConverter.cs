@@ -23,7 +23,7 @@ public sealed class FastDateTimeConverter
 
     public DateTime? Read(ReadOnlySpan<byte> buffer)
     {
-        return FastDateTimeByteHelper.TryParseDateTime(buffer, 0, entries, kind, out var result) ? result : null;
+        return FastDateTimeByteHelper.TryParseDateTime(buffer, 0, hasDatePart, entries, kind, out var result) ? result : null;
     }
 
     public void Write(Span<byte> buffer, DateTime? value)
@@ -59,7 +59,7 @@ public sealed class FastDateTimeOffsetConverter
 
     public DateTimeOffset? Read(ReadOnlySpan<byte> buffer)
     {
-        if (!FastDateTimeByteHelper.TryParseDateTime(buffer, 0, entries, kind, out var result))
+        if (!FastDateTimeByteHelper.TryParseDateTime(buffer, 0, hasDatePart, entries, kind, out var result))
         {
             return null;
         }
@@ -92,7 +92,7 @@ public sealed class FastDateTimeOffsetConverter
         }
         else
         {
-            FastDateTimeByteHelper.FormatDateTime(buffer, 0, hasDatePart, entries, value.Value.UtcDateTime);
+            FastDateTimeByteHelper.FormatDateTime(buffer, 0, hasDatePart, entries, kind == DateTimeKind.Local ? value.GetValueOrDefault().LocalDateTime : value.GetValueOrDefault().UtcDateTime);
         }
     }
 }
