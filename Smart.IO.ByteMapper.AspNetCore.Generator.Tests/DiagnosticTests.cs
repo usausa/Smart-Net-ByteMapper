@@ -153,7 +153,7 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void Sbm1005UnknownEntitySizeEmitsDiagnostic()
+    public void Sbm1006UnknownEntitySizeEmitsDiagnostic()
     {
         var diagnostics = AspNetCoreGeneratorTestHelper.GetDiagnostics(Entity +
             """
@@ -169,11 +169,11 @@ public class DiagnosticTests
             }
             """);
 
-        Assert.Contains(diagnostics, static x => x.Id == "SBM1005");
+        Assert.Contains(diagnostics, static x => x.Id == "SBM1006");
     }
 
     [Fact]
-    public void Sbm1006CaseOnlyClassNamesGenerateTheFirstOnly()
+    public void Sbm1007CaseOnlyClassNamesGenerateTheFirstOnly()
     {
         var problems = AspNetCoreGeneratorTestHelper.GetProblemIds(Entity +
             """
@@ -199,7 +199,7 @@ public class DiagnosticTests
             }
             """);
 
-        Assert.Contains("SBM1006", problems);
+        Assert.Contains("SBM1007", problems);
         Assert.DoesNotContain("CS8785", problems);
     }
 
@@ -224,7 +224,7 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void Sbm1007DuplicateEntityRegistersTheFirstOnly()
+    public void Sbm1008DuplicateEntityRegistersTheFirstOnly()
     {
         var source = Entity +
             """
@@ -251,7 +251,7 @@ public class DiagnosticTests
             """;
 
         var reported = Assert.Single(AspNetCoreGeneratorTestHelper.GetDiagnostics(source));
-        Assert.Equal("SBM1007", reported.Id);
+        Assert.Equal("SBM1008", reported.Id);
         Assert.Contains("class=[Test.SecondMappers], other=[Test.FirstMappers], entity=[Test.SampleData]", reported.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
         Assert.DoesNotContain(AspNetCoreGeneratorTestHelper.GetGeneratedSources(source), static x => x.Contains("global::Test.SecondMappers.", StringComparison.Ordinal));
     }
@@ -295,7 +295,7 @@ public class DiagnosticTests
     [Theory]
     [InlineData("private", "internal")]
     [InlineData("internal", "private")]
-    public void Sbm1008NotReferableTypeEmitsDiagnostic(string entity, string profile)
+    public void Sbm1005NotReferableTypeEmitsDiagnostic(string entity, string profile)
     {
         var source = Entity +
             $$"""
@@ -325,7 +325,7 @@ public class DiagnosticTests
             }
             """;
 
-        Assert.Equal(["SBM1008"], AspNetCoreGeneratorTestHelper.GetProblemIds(source));
+        Assert.Equal(["SBM1005"], AspNetCoreGeneratorTestHelper.GetProblemIds(source));
     }
 
     // ------------------------------------------------------------

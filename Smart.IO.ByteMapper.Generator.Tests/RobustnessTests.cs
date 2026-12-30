@@ -308,11 +308,11 @@ public class RobustnessTests
     }
 
     // ------------------------------------------------------------
-    // SBM0002 — 値で受け取る構造体への読み込み
+    // SBM0003 — 値で受け取る構造体への読み込み
     // ------------------------------------------------------------
 
     [Theory]
-    [InlineData("Record target", new[] { "SBM0002" })]
+    [InlineData("Record target", new[] { "SBM0003" })]
     [InlineData("ref Record target", new string[0])]
     public void StructTargetMustBeReceivedByRef(string parameter, string[] expected)
     {
@@ -395,7 +395,7 @@ public class RobustnessTests
             }
             """;
 
-        Assert.Equal(["SBM0002"], GeneratorTestHelper.GetProblemIds(source));
+        Assert.Equal(["SBM0003"], GeneratorTestHelper.GetProblemIds(source));
     }
 
     [Fact]

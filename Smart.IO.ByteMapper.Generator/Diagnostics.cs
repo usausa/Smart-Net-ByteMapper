@@ -17,19 +17,19 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
-    public static DiagnosticDescriptor InvalidMethodSignature { get; } = new(
+    public static DiagnosticDescriptor InvalidContainingType { get; } = new(
         id: "SBM0002",
-        title: "Unsupported method signature",
-        messageFormat: "[ByteReader]/[ByteWriter] method signature is not supported. method=[{0}]",
+        title: "Containing type must be partial",
+        messageFormat: "[ByteReader]/[ByteWriter] method must be in types that are all partial and not file-local. type=[{0}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
-    public static DiagnosticDescriptor InvalidContainingType { get; } = new(
+    public static DiagnosticDescriptor InvalidMethodSignature { get; } = new(
         id: "SBM0003",
-        title: "Containing type must be partial",
-        messageFormat: "[ByteReader]/[ByteWriter] method must be in types that are all partial and not file-local. type=[{0}]",
+        title: "Unsupported method signature",
+        messageFormat: "[ByteReader]/[ByteWriter] method signature is not supported. method=[{0}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -57,7 +57,7 @@ internal static class Diagnostics
 
     public static DiagnosticDescriptor ProfileMissingMapAttribute { get; } = new(
         id: "SBM0103",
-        title: "Profile type missing [MapProfile] or [Map] attribute",
+        title: "Profile type missing map attribute",
         messageFormat: "Profile type must have [MapProfile] or [Map] attribute. method=[{0}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
@@ -138,10 +138,10 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
-    public static DiagnosticDescriptor LayoutExceedsSize { get; } = new(
+    public static DiagnosticDescriptor OddUnicodeLength { get; } = new(
         id: "SBM0302",
-        title: "Layout exceeds Map size",
-        messageFormat: "Layout exceeds [Map] size. type=[{0}]",
+        title: "UTF-16 length is odd",
+        messageFormat: "Length of UTF-16 text must be even. method=[{0}], property=[{1}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -163,10 +163,10 @@ internal static class Diagnostics
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
-    public static DiagnosticDescriptor OddUnicodeLength { get; } = new(
+    public static DiagnosticDescriptor LayoutExceedsSize { get; } = new(
         id: "SBM0305",
-        title: "UTF-16 length is odd",
-        messageFormat: "Length of UTF-16 text must be even. method=[{0}], property=[{1}]",
+        title: "Layout exceeds Map size",
+        messageFormat: "Layout exceeds [Map] size. type=[{0}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,

@@ -993,7 +993,7 @@ internal static class ByteMapperModelBuilder
             }
         }
 
-        // SBM0302: Validate that no mapping exceeds Map(size) / Map(size) を超えるマッピングがないか検証する
+        // SBM0305: Validate that no mapping exceeds Map(size) / Map(size) を超えるマッピングがないか検証する
         if (allRanges.Count > 0)
         {
             var maxEnd = allRanges.Max(static r => r.Offset + r.Size);

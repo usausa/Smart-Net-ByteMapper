@@ -90,33 +90,11 @@ public class DiagnosticTests
         Assert.Contains(diagnostics, static d => d.Id == "SBM0001");
     }
 
-    [Fact]
-    public void Sbm0002InvalidReaderSignatureEmitsDiagnostic()
-    {
-        const string source = """
-            using System;
-            using Smart.IO.ByteMapper;
-
-            [Map(4, UseDelimiter = false)]
-            public sealed class RecordSBM0002 { [MapBinary<int>(0)] public int Id { get; set; } }
-
-            public static partial class MappersSBM0002
-            {
-                [ByteReader]
-                public static partial void Read(int x, RecordSBM0002 target);
-            }
-            """;
-
-        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
-
-        Assert.Contains(diagnostics, static d => d.Id == "SBM0002");
-    }
-
     [Theory]
     [InlineData("public static partial class Outer", "public static class Mappers", "CS8795")]
     [InlineData("public static class Outer", "public static partial class Mappers", "CS8795")]
     [InlineData("file static partial class Outer", "public static partial class Mappers", "CS8795")]
-    public void Sbm0003InvalidContainingTypeEmitsDiagnostic(string outer, string inner, string compilerError)
+    public void Sbm0002InvalidContainingTypeEmitsDiagnostic(string outer, string inner, string compilerError)
     {
         var source = $$"""
             using System;
@@ -137,8 +115,30 @@ public class DiagnosticTests
 
         var problems = GeneratorTestHelper.GetProblemIds(source);
 
-        Assert.Contains("SBM0003", problems);
-        Assert.All(problems.Where(static x => x != "SBM0003"), x => Assert.Contains(x, new[] { compilerError, "CS0751" }));
+        Assert.Contains("SBM0002", problems);
+        Assert.All(problems.Where(static x => x != "SBM0002"), x => Assert.Contains(x, new[] { compilerError, "CS0751" }));
+    }
+
+    [Fact]
+    public void Sbm0003InvalidReaderSignatureEmitsDiagnostic()
+    {
+        const string source = """
+            using System;
+            using Smart.IO.ByteMapper;
+
+            [Map(4, UseDelimiter = false)]
+            public sealed class RecordSBM0002 { [MapBinary<int>(0)] public int Id { get; set; } }
+
+            public static partial class MappersSBM0002
+            {
+                [ByteReader]
+                public static partial void Read(int x, RecordSBM0002 target);
+            }
+            """;
+
+        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
+
+        Assert.Contains(diagnostics, static d => d.Id == "SBM0003");
     }
 
     // ------------------------------------------------------------
@@ -607,168 +607,10 @@ public class DiagnosticTests
         Assert.Contains(diagnostics, static d => d.Id == "SBM0301");
     }
 
-    [Fact]
-    public void Sbm0302MemberExceedsMapSizeEmitsDiagnostic()
-    {
-        const string source = """
-            using System;
-            using Smart.IO.ByteMapper;
-
-            [Map(4, UseDelimiter = false)]
-            public sealed class OverflowRecord
-            {
-                [MapText(0, 10)]
-                public string Name { get; set; } = default!;
-            }
-
-            public static partial class MappersSBM0302a
-            {
-                [ByteWriter]
-                public static partial void Write(Span<byte> buffer, OverflowRecord source);
-            }
-            """;
-
-        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
-
-        Assert.Contains(diagnostics, static d => d.Id == "SBM0302");
-    }
-
-    [Fact]
-    public void Sbm0302MemberFitsExactlyEmitsNoDiagnostic()
-    {
-        const string source = """
-            using System;
-            using Smart.IO.ByteMapper;
-
-            [Map(4, UseDelimiter = false)]
-            public sealed class ExactRecord
-            {
-                [MapBinary<int>(0)]
-                public int Id { get; set; }
-            }
-
-            public static partial class MappersSBM0302b
-            {
-                [ByteWriter]
-                public static partial void Write(Span<byte> buffer, ExactRecord source);
-            }
-            """;
-
-        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
-
-        Assert.DoesNotContain(diagnostics, static d => d.Id == "SBM0302");
-    }
-
-    [Fact]
-    public void Sbm0302FillerExceedsMapSizeEmitsDiagnostic()
-    {
-        const string source = """
-            using System;
-            using Smart.IO.ByteMapper;
-
-            [Map(4, UseDelimiter = false)]
-            [MapFiller(0, 8)]
-            public sealed class FillerOverflowRecord
-            {
-            }
-
-            public static partial class MappersSBM0302c
-            {
-                [ByteWriter]
-                public static partial void Write(Span<byte> buffer, FillerOverflowRecord source);
-            }
-            """;
-
-        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
-
-        Assert.Contains(diagnostics, static d => d.Id == "SBM0302");
-    }
-
-    [Fact]
-    public void Sbm0302ConstantExceedsMapSizeEmitsDiagnostic()
-    {
-        const string source = """
-            using System;
-            using Smart.IO.ByteMapper;
-
-            [Map(4, UseDelimiter = false)]
-            [MapConstant(2, new byte[] { 0x01, 0x02, 0x03 })]
-            public sealed class ConstantOverflowRecord
-            {
-            }
-
-            public static partial class MappersSBM0302d
-            {
-                [ByteWriter]
-                public static partial void Write(Span<byte> buffer, ConstantOverflowRecord source);
-            }
-            """;
-
-        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
-
-        Assert.Contains(diagnostics, static d => d.Id == "SBM0302");
-    }
-
-    [Fact]
-    public void Sbm0302MembersWithGapAllFitWithinMapSizeEmitsNoDiagnostic()
-    {
-        const string source = """
-            using System;
-            using Smart.IO.ByteMapper;
-
-            [Map(10, UseDelimiter = false)]
-            public sealed class GapRecord
-            {
-                [MapBinary<int>(0)]
-                public int Id { get; set; }
-
-                [MapBoolean(8)]
-                public bool Flag { get; set; }
-            }
-
-            public static partial class MappersSBM0302e
-            {
-                [ByteWriter]
-                public static partial void Write(Span<byte> buffer, GapRecord source);
-            }
-            """;
-
-        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
-
-        Assert.DoesNotContain(diagnostics, static d => d.Id == "SBM0302");
-    }
-
-    [Fact]
-    public void Sbm0302FastDateTimeExceedsMapSizeEmitsDiagnostic()
-    {
-        // "yyyyMMddHHmmss" = 14バイト > Map(10) が検出される
-        const string source = """
-            using System;
-            using Smart.IO.ByteMapper;
-
-            [Map(10, UseDelimiter = false)]
-            public sealed class FastExceedsRecord
-            {
-                [MapFastDateTime(0, "yyyyMMddHHmmss")]
-                public DateTime? Timestamp { get; set; }
-            }
-
-            public static partial class FastExceedsMappers
-            {
-                [ByteWriter]
-                public static partial void Write(Span<byte> buffer, FastExceedsRecord source);
-            }
-            """;
-
-        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
-
-        Assert.Contains(diagnostics, static d => d.Id == "SBM0302");
-    }
-
     [Theory]
     [InlineData(5, true)]
     [InlineData(6, false)]
-    public void Sbm0305OddUnicodeLengthEmitsDiagnostic(int length, bool expected)
+    public void Sbm0302OddUnicodeLengthEmitsDiagnostic(int length, bool expected)
     {
         var source = $$"""
             using System;
@@ -799,8 +641,8 @@ public class DiagnosticTests
 
         var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
 
-        Assert.Equal(expected ? 2 : 0, diagnostics.Count(static d => d.Id == "SBM0305"));
-        Assert.DoesNotContain(diagnostics, static d => (d.Id != "SBM0305") && d.Id.StartsWith("SBM", StringComparison.Ordinal));
+        Assert.Equal(expected ? 2 : 0, diagnostics.Count(static d => d.Id == "SBM0302"));
+        Assert.DoesNotContain(diagnostics, static d => (d.Id != "SBM0302") && d.Id.StartsWith("SBM", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -922,7 +764,165 @@ public class DiagnosticTests
 
         var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
 
-        Assert.DoesNotContain(diagnostics, static d => d.Id is "SBM0304" or "SBM0302" or "SBM0303");
+        Assert.DoesNotContain(diagnostics, static d => d.Id is "SBM0304" or "SBM0305" or "SBM0303");
+    }
+
+    [Fact]
+    public void Sbm0305MemberExceedsMapSizeEmitsDiagnostic()
+    {
+        const string source = """
+            using System;
+            using Smart.IO.ByteMapper;
+
+            [Map(4, UseDelimiter = false)]
+            public sealed class OverflowRecord
+            {
+                [MapText(0, 10)]
+                public string Name { get; set; } = default!;
+            }
+
+            public static partial class MappersSBM0302a
+            {
+                [ByteWriter]
+                public static partial void Write(Span<byte> buffer, OverflowRecord source);
+            }
+            """;
+
+        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
+
+        Assert.Contains(diagnostics, static d => d.Id == "SBM0305");
+    }
+
+    [Fact]
+    public void Sbm0305MemberFitsExactlyEmitsNoDiagnostic()
+    {
+        const string source = """
+            using System;
+            using Smart.IO.ByteMapper;
+
+            [Map(4, UseDelimiter = false)]
+            public sealed class ExactRecord
+            {
+                [MapBinary<int>(0)]
+                public int Id { get; set; }
+            }
+
+            public static partial class MappersSBM0302b
+            {
+                [ByteWriter]
+                public static partial void Write(Span<byte> buffer, ExactRecord source);
+            }
+            """;
+
+        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
+
+        Assert.DoesNotContain(diagnostics, static d => d.Id == "SBM0305");
+    }
+
+    [Fact]
+    public void Sbm0305FillerExceedsMapSizeEmitsDiagnostic()
+    {
+        const string source = """
+            using System;
+            using Smart.IO.ByteMapper;
+
+            [Map(4, UseDelimiter = false)]
+            [MapFiller(0, 8)]
+            public sealed class FillerOverflowRecord
+            {
+            }
+
+            public static partial class MappersSBM0302c
+            {
+                [ByteWriter]
+                public static partial void Write(Span<byte> buffer, FillerOverflowRecord source);
+            }
+            """;
+
+        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
+
+        Assert.Contains(diagnostics, static d => d.Id == "SBM0305");
+    }
+
+    [Fact]
+    public void Sbm0305ConstantExceedsMapSizeEmitsDiagnostic()
+    {
+        const string source = """
+            using System;
+            using Smart.IO.ByteMapper;
+
+            [Map(4, UseDelimiter = false)]
+            [MapConstant(2, new byte[] { 0x01, 0x02, 0x03 })]
+            public sealed class ConstantOverflowRecord
+            {
+            }
+
+            public static partial class MappersSBM0302d
+            {
+                [ByteWriter]
+                public static partial void Write(Span<byte> buffer, ConstantOverflowRecord source);
+            }
+            """;
+
+        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
+
+        Assert.Contains(diagnostics, static d => d.Id == "SBM0305");
+    }
+
+    [Fact]
+    public void Sbm0305MembersWithGapAllFitWithinMapSizeEmitsNoDiagnostic()
+    {
+        const string source = """
+            using System;
+            using Smart.IO.ByteMapper;
+
+            [Map(10, UseDelimiter = false)]
+            public sealed class GapRecord
+            {
+                [MapBinary<int>(0)]
+                public int Id { get; set; }
+
+                [MapBoolean(8)]
+                public bool Flag { get; set; }
+            }
+
+            public static partial class MappersSBM0302e
+            {
+                [ByteWriter]
+                public static partial void Write(Span<byte> buffer, GapRecord source);
+            }
+            """;
+
+        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
+
+        Assert.DoesNotContain(diagnostics, static d => d.Id == "SBM0305");
+    }
+
+    [Fact]
+    public void Sbm0305FastDateTimeExceedsMapSizeEmitsDiagnostic()
+    {
+        // "yyyyMMddHHmmss" = 14バイト > Map(10) が検出される
+        const string source = """
+            using System;
+            using Smart.IO.ByteMapper;
+
+            [Map(10, UseDelimiter = false)]
+            public sealed class FastExceedsRecord
+            {
+                [MapFastDateTime(0, "yyyyMMddHHmmss")]
+                public DateTime? Timestamp { get; set; }
+            }
+
+            public static partial class FastExceedsMappers
+            {
+                [ByteWriter]
+                public static partial void Write(Span<byte> buffer, FastExceedsRecord source);
+            }
+            """;
+
+        var diagnostics = GeneratorTestHelper.GetDiagnostics(source);
+
+        Assert.Contains(diagnostics, static d => d.Id == "SBM0305");
     }
 
     // ------------------------------------------------------------

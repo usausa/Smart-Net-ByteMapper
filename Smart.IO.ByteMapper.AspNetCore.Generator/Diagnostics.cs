@@ -44,8 +44,17 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
-    public static DiagnosticDescriptor UnknownEntitySize { get; } = new(
+    public static DiagnosticDescriptor EntityNotReferable { get; } = new(
         id: "SBM1005",
+        title: "Entity or profile is not accessible",
+        messageFormat: "Entity and profile types must be accessible within the assembly (not private or protected, and not file-local). reader=[{0}], entity=[{1}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
+    public static DiagnosticDescriptor UnknownEntitySize { get; } = new(
+        id: "SBM1006",
         title: "Entity size cannot be resolved",
         messageFormat: "Entity has no [Map] or [MapProfile] size. entity=[{0}]",
         category: "Usage",
@@ -54,7 +63,7 @@ internal static class Diagnostics
         customTags: DiagnosticTags.NotSuppressible);
 
     public static DiagnosticDescriptor HintNameCollision { get; } = new(
-        id: "SBM1006",
+        id: "SBM1007",
         title: "Endpoint class name differs only in case",
         messageFormat: "Endpoint class name differs only in case from another class, and its binding is not generated. class=[{0}], other=[{1}]",
         category: "Usage",
@@ -63,18 +72,9 @@ internal static class Diagnostics
         customTags: DiagnosticTags.NotSuppressible);
 
     public static DiagnosticDescriptor DuplicateBinding { get; } = new(
-        id: "SBM1007",
+        id: "SBM1008",
         title: "Entity is registered more than once",
         messageFormat: "Another endpoint class registers the same entity and profile, and this one is not registered. class=[{0}], other=[{1}], entity=[{2}]",
-        category: "Usage",
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        customTags: DiagnosticTags.NotSuppressible);
-
-    public static DiagnosticDescriptor EntityNotReferable { get; } = new(
-        id: "SBM1008",
-        title: "Entity or profile is not accessible",
-        messageFormat: "Entity and profile types must be accessible within the assembly (not private or protected, and not file-local). reader=[{0}], entity=[{1}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,

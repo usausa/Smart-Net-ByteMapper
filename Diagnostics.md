@@ -5,8 +5,8 @@
 | ID | Severity | Description | How to fix |
 |---|---|---|---|
 | SBM0001 | ❌ Error | `[ByteReader]` / `[ByteWriter]` method is not `static partial`, or has an implementation written | Declare the method as `static partial` without an implementation |
-| SBM0002 | ❌ Error | `[ByteReader]` / `[ByteWriter]` method signature is not supported (including a struct target received by value and a nullable target) | Use one of the supported reader/writer signatures (receive a struct target by `ref`) |
-| SBM0003 | ❌ Error | Type containing the `[ByteReader]` / `[ByteWriter]` method, or a type around it, is not `partial`, or is file-local | Declare all of them as `partial`, and do not declare them `file` |
+| SBM0002 | ❌ Error | Type containing the `[ByteReader]` / `[ByteWriter]` method, or a type around it, is not `partial`, or is file-local | Declare all of them as `partial`, and do not declare them `file` |
+| SBM0003 | ❌ Error | `[ByteReader]` / `[ByteWriter]` method signature is not supported (including a struct target received by value and a nullable target) | Use one of the supported reader/writer signatures (receive a struct target by `ref`) |
 
 ## Type
 
@@ -33,10 +33,10 @@
 | ID | Severity | Description | How to fix |
 |---|---|---|---|
 | SBM0301 | ❌ Error | Offset or length is negative | Give the offset and length non-negative values |
-| SBM0302 | ❌ Error | Layout extends past the size given to `[Map]` | Enlarge `Map(size)`, or shorten the layout |
+| SBM0302 | ❌ Error | Length of `[MapFastUnicode]` is odd (UTF-16 uses 2 bytes per unit) | Specify an even length |
 | SBM0303 | ⚠️ Warning | Member size is not statically known, so overlap and size validation skip the member | Use a member type with a statically known size if validation is needed |
 | SBM0304 | ⚠️ Warning | Two member ranges overlap in the layout | Adjust the offsets so that the ranges do not overlap |
-| SBM0305 | ❌ Error | Length of `[MapFastUnicode]` is odd (UTF-16 uses 2 bytes per unit) | Specify an even length |
+| SBM0305 | ❌ Error | Layout extends past the size given to `[Map]` | Enlarge `Map(size)`, or shorten the layout |
 
 ## Generation
 
@@ -52,7 +52,7 @@
 | SBM1002 | ❌ Error | `[ByteWriter]` has no matching `[ByteReader]` of the form `void Read(ReadOnlySpan<byte>, T)` for the same entity and profile | Add the matching `[ByteReader]` that reads into an existing instance |
 | SBM1003 | ❌ Error | `[ByteReader]` has no matching `[ByteWriter]` for the same entity and profile | Add the matching `[ByteWriter]` |
 | SBM1004 | ❌ Error | The binding cannot create the entity: it needs a non-abstract class with a parameterless constructor the endpoint class can call (`[SetsRequiredMembers]` when the type has required members); structs are not supported | Add such a constructor, or change the struct to a class |
-| SBM1005 | ❌ Error | Entity has no `[Map]` or `[MapProfile]` declaring a positive size | Declare a positive size with `[Map]` or `[MapProfile]` |
-| SBM1006 | ❌ Error | Endpoint class name differs only in case from another class, so the generated file names collide; only the first class (in ordinal order) gets its bindings | Rename one of the classes |
-| SBM1007 | ❌ Error | Two `[ByteMapperEndpoint]` classes have mappers for the same entity and profile; only the first one is registered | Leave one of them, or separate them with a profile |
-| SBM1008 | ❌ Error | Entity or profile type is `private` / `protected` nested or file-local, so the registration cannot refer to it | Make the type `internal` or `public` |
+| SBM1005 | ❌ Error | Entity or profile type is `private` / `protected` nested or file-local, so the registration cannot refer to it | Make the type `internal` or `public` |
+| SBM1006 | ❌ Error | Entity has no `[Map]` or `[MapProfile]` declaring a positive size | Declare a positive size with `[Map]` or `[MapProfile]` |
+| SBM1007 | ❌ Error | Endpoint class name differs only in case from another class, so the generated file names collide; only the first class (in ordinal order) gets its bindings | Rename one of the classes |
+| SBM1008 | ❌ Error | Two `[ByteMapperEndpoint]` classes have mappers for the same entity and profile; only the first one is registered | Leave one of them, or separate them with a profile |
