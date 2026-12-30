@@ -4,6 +4,7 @@ namespace Smart.IO.ByteMapper;
 
 using System;
 using System.Buffers;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 
@@ -20,6 +21,18 @@ using Smart.IO.ByteMapper.AspNetCore.Formatters;
 internal sealed class FormatterEntity
 {
     public byte Value { get; set; }
+}
+
+internal sealed class EnumerableFormatterEntity : IEnumerable<EnumerableFormatterEntity>
+{
+    public byte Value { get; set; }
+
+    public IEnumerator<EnumerableFormatterEntity> GetEnumerator()
+    {
+        yield break;
+    }
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
 #pragma warning disable CA1812
@@ -55,6 +68,18 @@ public class ByteMapperFormatterTests
         }
         return new ByteMapperRegistry(single, new Dictionary<(Type, Type?), object>());
     }
+
+    private static ByteMapperRegistry CreateEnumerableRegistry() =>
+        new(
+            new Dictionary<(Type, Type?), ByteMapperBinding>
+            {
+                [(typeof(EnumerableFormatterEntity), null)] = new ByteMapperBinding<EnumerableFormatterEntity>(
+                    2,
+                    static (s, t) => t.Value = s[0],
+                    static (s, d) => d[0] = s.Value,
+                    static () => new EnumerableFormatterEntity())
+            },
+            new Dictionary<(Type, Type?), object>());
 
     private static ByteMapperInputFormatter CreateInputFormatter(bool withDefault, bool withProfile) =>
         new(CreateRegistry(withDefault, withProfile), new ByteMapperFormatterOptions());
@@ -252,6 +277,75 @@ public class ByteMapperFormatterTests
         Assert.Equal(2, model.Length);
         Assert.Equal(0x01, model[0].Value);
         Assert.Equal(0x02, model[1].Value);
+    }
+
+    [Theory]
+    [InlineData(typeof(FormatterEntity), 1)]
+    [InlineData(typeof(FormatterEntity), 7)]
+    [InlineData(typeof(FormatterEntity), 9)]
+    [InlineData(typeof(FormatterEntity), 16)]
+    [InlineData(typeof(FormatterEntity[]), 1)]
+    [InlineData(typeof(FormatterEntity[]), 7)]
+    [InlineData(typeof(FormatterEntity[]), 17)]
+    public async Task WhenBodyLengthDoesNotMatchThenReadFailsWithModelError(Type modelType, int length)
+    {
+        var formatter = CreateInputFormatter(withDefault: true, withProfile: false);
+        var context = CreateInputContext(CreateHttpContext(profile: null, new byte[length]), modelType);
+
+        var result = await formatter.ReadRequestBodyAsync(context);
+
+        Assert.True(result.HasError);
+        var error = Assert.Single(context.ModelState["model"]!.Errors);
+        Assert.Equal("The request body length does not match the record size. size=[8]", error.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task WhenBodyIsEmptyThenSingleReadReturnsNull()
+    {
+        var formatter = CreateInputFormatter(withDefault: true, withProfile: false);
+        var context = CreateInputContext(CreateHttpContext(profile: null), typeof(FormatterEntity));
+
+        var result = await formatter.ReadRequestBodyAsync(context);
+
+        Assert.False(result.HasError);
+        Assert.Null(result.Model);
+        Assert.True(context.ModelState.IsValid);
+    }
+
+    [Fact]
+    public async Task WhenBodyIsEmptyThenArrayReadReturnsEmpty()
+    {
+        var formatter = CreateInputFormatter(withDefault: true, withProfile: false);
+        var context = CreateInputContext(CreateHttpContext(profile: null), typeof(FormatterEntity[]));
+
+        var result = await formatter.ReadRequestBodyAsync(context);
+
+        Assert.Empty(Assert.IsType<FormatterEntity[]>(result.Model));
+    }
+
+    [Fact]
+    public async Task WhenEntityIsEnumerableThenReadReturnsSingle()
+    {
+        var formatter = new ByteMapperInputFormatter(CreateEnumerableRegistry(), new ByteMapperFormatterOptions());
+        var context = CreateInputContext(CreateHttpContext(profile: null, [0x7B, 0x00]), typeof(EnumerableFormatterEntity));
+
+        var result = await formatter.ReadRequestBodyAsync(context);
+
+        var model = Assert.IsType<EnumerableFormatterEntity>(result.Model);
+        Assert.Equal(0x7B, model.Value);
+    }
+
+    [Fact]
+    public async Task WhenEntityIsEnumerableThenWriteWritesSingle()
+    {
+        var formatter = new ByteMapperOutputFormatter(CreateEnumerableRegistry(), new ByteMapperFormatterOptions());
+        var httpContext = CreateHttpContext(profile: null);
+        var context = CreateOutputContext(httpContext, typeof(EnumerableFormatterEntity), new EnumerableFormatterEntity { Value = 0x7B });
+
+        await formatter.WriteResponseBodyAsync(context);
+
+        var written = ((MemoryStream)httpContext.Response.Body).ToArray();
+        Assert.Equal(new byte[] { 0x7B, 0x00 }, written);
     }
 
     [Fact]

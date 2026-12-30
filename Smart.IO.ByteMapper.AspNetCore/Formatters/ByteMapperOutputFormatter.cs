@@ -11,12 +11,13 @@ public sealed class ByteMapperOutputFormatter : OutputFormatter
 {
     private readonly ByteMapperRegistry registry;
     private readonly ByteMapperFormatterOptions options;
-    private readonly ByteMapperModelShapeResolver shapes = new();
+    private readonly ByteMapperModelShapeResolver shapes;
 
     public ByteMapperOutputFormatter(ByteMapperRegistry registry, ByteMapperFormatterOptions options)
     {
         this.registry = registry;
         this.options = options;
+        shapes = new ByteMapperModelShapeResolver(registry);
 
         foreach (var mediaType in options.SupportedMediaTypes)
         {

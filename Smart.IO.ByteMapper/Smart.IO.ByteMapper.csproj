@@ -24,7 +24,7 @@
   <PropertyGroup>
     <PackageId>Usa.Smart.IO.ByteMapper</PackageId>
     <Title>Smart.IO.ByteMapper</Title>
-    <Description>Template source generator.</Description>
+    <Description>Smart byte mapper library (AOT compatible).</Description>
     <PackageTags>sourcegenerator</PackageTags>
   </PropertyGroup>
 

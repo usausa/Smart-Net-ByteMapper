@@ -2,12 +2,11 @@
 
 | Package | Info |
 |:-|:-|
-| Smart.IO.ByteMapper | [![NuGet](https://img.shields.io/nuget/v/Smart.IO.ByteMapper.svg)](https://www.nuget.org/packages/Smart.IO.ByteMapper) |
-| Smart.IO.ByteMapper.AspNetCore | [![NuGet](https://img.shields.io/nuget/v/Smart.IO.ByteMapper.AspNetCore.svg)](https://www.nuget.org/packages/Smart.IO.ByteMapper.AspNetCore) |
+| Usa.Smart.IO.ByteMapper | [![NuGet](https://img.shields.io/nuget/v/Usa.Smart.IO.ByteMapper.svg)](https://www.nuget.org/packages/Usa.Smart.IO.ByteMapper) |
+| Usa.Smart.IO.ByteMapper.Fast | [![NuGet](https://img.shields.io/nuget/v/Usa.Smart.IO.ByteMapper.Fast.svg)](https://www.nuget.org/packages/Usa.Smart.IO.ByteMapper.Fast) |
+| Usa.Smart.IO.ByteMapper.AspNetCore | [![NuGet](https://img.shields.io/nuget/v/Usa.Smart.IO.ByteMapper.AspNetCore.svg)](https://www.nuget.org/packages/Usa.Smart.IO.ByteMapper.AspNetCore) |
 
 Fixed-length binary/text byte array mapping library for .NET with source generator support.
-
-[Source Generator 詳細ソースリーディングガイド（日本語）](docs/SourceGenerator-Guide.ja.md)
 
 ## Features
 
@@ -192,11 +191,18 @@ public sealed class RecordController : Controller
     [HttpPost]
     public IActionResult Post([FromBody] SampleData[] values)
     {
+        if (!ModelState.IsValid)
+        {
+            return BadRequest(ModelState);
+        }
+
         // values are deserialized from the fixed-length binary request body
         return Ok(new { count = values.Length });
     }
 }
 ```
+
+Receive an array body as `T[]` or an interface that it implements (`List<T>` is not supported). A body whose length does not match the record size is a model state error.
 
 ### Minimal API
 
@@ -238,6 +244,21 @@ public static void MapSampleEndpoints(this WebApplication app)
 | `WithByteMapperArrayBody<T>()` | route handler | Bind a `T[]` binary request body; write a returned `T[]` as binary |
 | `GetByteMapperBody<T>()` | `HttpContext` | Retrieve the parsed single record inside the handler |
 | `GetByteMapperArrayBody<T>()` | `HttpContext` | Retrieve the parsed array inside the handler |
+
+A non-empty request body whose length does not match the record size is `400 Bad Request`, and the handler is not called. An empty body is `null` (an empty array for `WithByteMapperArrayBody`).
+
+The response `Content-Type` is the first entry of `SupportedMediaTypes`, unless the handler sets it.
+
+With Native AOT, register the `T` or `T[]` that a handler returns as JSON metadata. The route handler needs it even though the response is binary.
+
+```csharp
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.TypeInfoResolverChain.Insert(0, SampleJsonContext.Default));
+
+[JsonSerializable(typeof(SampleData))]
+[JsonSerializable(typeof(SampleData[]))]
+internal sealed partial class SampleJsonContext : JsonSerializerContext;
+```
 
 To serialize with a profile layout, use the two-type-argument overloads, e.g. `WithByteMapperArrayBody<SampleData, SampleDataCodeNameProfile>()`.
 

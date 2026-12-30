@@ -4,33 +4,12 @@ using System.Buffers;
 
 internal static class StreamExtensions
 {
-    // Reads exactly `count` bytes from `stream` into `buffer[0..count]`.
-    // Returns true when all bytes were read, false when EOF is reached before `count` bytes.
-    internal static async ValueTask<bool> ReadExactAsync(
-        this Stream stream,
-        byte[] buffer,
-        int count,
-        CancellationToken cancellationToken)
-    {
-        var totalRead = 0;
-        while (totalRead < count)
-        {
-            var read = await stream.ReadAsync(buffer.AsMemory(totalRead, count - totalRead), cancellationToken).ConfigureAwait(false);
-            if (read == 0)
-            {
-                return false;
-            }
-            totalRead += read;
-        }
-        return true;
-    }
-
     // Reads fixed-length records of `elementSize` bytes from `stream`, invoking `onElement` for each
     // complete record. A single ReadAsync fills a `bufferSize` chunk so multiple records are parsed per
     // I/O call; an element straddling a chunk boundary is carried over to the next read. A trailing
-    // partial element at EOF is discarded (treated as incomplete data).
+    // partial element at EOF is not passed to `onElement`; its length is returned.
     // `state` is threaded to `onElement` so callers can pass a static (closure-free) callback.
-    internal static async ValueTask ReadRecordsAsync<TState>(
+    internal static async ValueTask<int> ReadRecordsAsync<TState>(
         this Stream stream,
         int elementSize,
         int bufferSize,
@@ -62,6 +41,8 @@ internal static class StreamExtensions
                 }
                 filled = leftover;
             }
+
+            return filled;
         }
         finally
         {

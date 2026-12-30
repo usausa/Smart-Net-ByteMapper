@@ -5,20 +5,25 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
-internal sealed class ByteMapperModelShapeResolver
+internal sealed class ByteMapperModelShapeResolver(ByteMapperRegistry registry)
 {
     private readonly ConcurrentDictionary<Type, ByteMapperModelShape> shapes = new();
 
     public ByteMapperModelShape Resolve(Type type) =>
-        type.IsArray ? new ByteMapperModelShape(true, type.GetElementType()!) : shapes.GetOrAdd(type, Create);
+        type.IsArray ? new ByteMapperModelShape(true, type.GetElementType()!, type.IsSZArray) : shapes.GetOrAdd(type, Create, registry);
 
-    private static ByteMapperModelShape Create(Type type)
+    private static ByteMapperModelShape Create(Type type, ByteMapperRegistry registry)
     {
-        var elementType = GetEnumerableElementType(type);
-        return elementType is null ? new ByteMapperModelShape(false, type) : new ByteMapperModelShape(true, elementType);
+        var elementType = registry.HasAnyBinding(type) ? null : GetEnumerableElementType(type);
+        return elementType is null
+            ? new ByteMapperModelShape(false, type, false)
+            : new ByteMapperModelShape(true, elementType, type.IsInstanceOfType(CreateArray(elementType, 0)));
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Type is a well-known registered ByteMapper entity type; interface metadata is preserved by the source generator.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Used only by the MVC formatters. MVC does not support Native AOT.")]
+    public static Array CreateArray(Type elementType, int count) => Array.CreateInstance(elementType, count);
+
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Used only by the MVC formatters. MVC does not support trimming.")]
     private static Type? GetEnumerableElementType(Type type)
     {
         if (type.IsGenericType && (type.GetGenericTypeDefinition() == typeof(IEnumerable<>)))

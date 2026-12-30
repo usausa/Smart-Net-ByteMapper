@@ -20,11 +20,30 @@ public sealed class FormatterModelShapeTests
         { typeof(IEnumerable<Unregistered>), false },
         { typeof(ItemCollection), true },
         { typeof(SelfEnumerableCollection), true },
+        { typeof(StringEnumerableItem), true },
+        { typeof(string), false }
+    };
+
+    public static TheoryData<Type, bool> InputModelTypes => new()
+    {
+        { typeof(Item), true },
+        { typeof(Unregistered), false },
+        { typeof(Item[]), true },
+        { typeof(Item[,]), false },
+        { typeof(Unregistered[]), false },
+        { typeof(IEnumerable<Item>), true },
+        { typeof(IReadOnlyList<Item>), true },
+        { typeof(IList<Item>), true },
+        { typeof(List<Item>), false },
+        { typeof(IEnumerable<Unregistered>), false },
+        { typeof(ItemCollection), false },
+        { typeof(SelfEnumerableCollection), true },
+        { typeof(StringEnumerableItem), true },
         { typeof(string), false }
     };
 
     [Theory]
-    [MemberData(nameof(ModelTypes))]
+    [MemberData(nameof(InputModelTypes))]
     public void InputFormatterCanReadByElementType(Type type, bool expected)
     {
         var formatter = new ByteMapperInputFormatter(CreateRegistry(), new ByteMapperFormatterOptions());
@@ -53,7 +72,8 @@ public sealed class FormatterModelShapeTests
         new Dictionary<(Type Type, Type? Profile), ByteMapperBinding>
         {
             { (typeof(Item), null), TestRegistryBuilder.MakeBinding<Item>() },
-            { (typeof(SelfEnumerableCollection), null), TestRegistryBuilder.MakeBinding<SelfEnumerableCollection>() }
+            { (typeof(SelfEnumerableCollection), null), TestRegistryBuilder.MakeBinding<SelfEnumerableCollection>() },
+            { (typeof(StringEnumerableItem), null), TestRegistryBuilder.MakeBinding<StringEnumerableItem>() }
         });
 
     public sealed class Item;
@@ -63,6 +83,16 @@ public sealed class FormatterModelShapeTests
     public sealed class ItemCollection : IEnumerable<Item>
     {
         public IEnumerator<Item> GetEnumerator()
+        {
+            yield break;
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    public sealed class StringEnumerableItem : IEnumerable<string>
+    {
+        public IEnumerator<string> GetEnumerator()
         {
             yield break;
         }

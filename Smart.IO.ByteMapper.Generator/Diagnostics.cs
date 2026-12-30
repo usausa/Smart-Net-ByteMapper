@@ -31,7 +31,7 @@ internal static class Diagnostics
     public static DiagnosticDescriptor TargetNotInstantiatable { get; } = new(
         id: "SBM0101",
         title: "Target type is not instantiatable",
-        messageFormat: "Target type cannot be created with a public parameterless constructor (or has required members). method=[{0}]",
+        messageFormat: "Target type cannot be created (it needs a parameterless constructor the mapper class can call, [SetsRequiredMembers] for required members, and a non-abstract class or a struct). method=[{0}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -48,8 +48,8 @@ internal static class Diagnostics
 
     public static DiagnosticDescriptor ProfileMissingMapAttribute { get; } = new(
         id: "SBM0103",
-        title: "Profile type missing [Map] attribute",
-        messageFormat: "Profile type must have [Map] attribute. method=[{0}]",
+        title: "Profile type missing [MapProfile] or [Map] attribute",
+        messageFormat: "Profile type must have [MapProfile] or [Map] attribute. method=[{0}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -86,8 +86,8 @@ internal static class Diagnostics
 
     public static DiagnosticDescriptor UnsupportedBinaryType { get; } = new(
         id: "SBM0203",
-        title: "Unsupported MapBinary type",
-        messageFormat: "Type is not supported for [MapBinary]. method=[{0}], property=[{1}]",
+        title: "Unsupported member type",
+        messageFormat: "Member type is not supported by the mapping attribute. method=[{0}], property=[{1}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,

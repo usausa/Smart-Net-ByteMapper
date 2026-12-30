@@ -2,7 +2,7 @@ namespace Smart.IO.ByteMapper.AspNetCore.Formatters;
 
 using System;
 using System.Buffers;
-using System.Diagnostics.CodeAnalysis;
+using System.Collections;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Mvc.Formatters;
@@ -11,12 +11,13 @@ public sealed class ByteMapperInputFormatter : InputFormatter
 {
     private readonly ByteMapperRegistry registry;
     private readonly ByteMapperFormatterOptions options;
-    private readonly ByteMapperModelShapeResolver shapes = new();
+    private readonly ByteMapperModelShapeResolver shapes;
 
     public ByteMapperInputFormatter(ByteMapperRegistry registry, ByteMapperFormatterOptions options)
     {
         this.registry = registry;
         this.options = options;
+        shapes = new ByteMapperModelShapeResolver(registry);
 
         foreach (var mediaType in options.SupportedMediaTypes)
         {
@@ -24,7 +25,11 @@ public sealed class ByteMapperInputFormatter : InputFormatter
         }
     }
 
-    protected override bool CanReadType(Type type) => registry.HasAnyBinding(shapes.Resolve(type).ElementType);
+    protected override bool CanReadType(Type type)
+    {
+        var shape = shapes.Resolve(type);
+        return (!shape.IsCollection || shape.IsArrayAssignable) && registry.HasAnyBinding(shape.ElementType);
+    }
 
     public override bool CanRead(InputFormatterContext context)
     {
@@ -51,12 +56,10 @@ public sealed class ByteMapperInputFormatter : InputFormatter
 
         if (shape.IsCollection)
         {
-            var array = await ReadArrayAsync(binding, shape.ElementType, httpContext.Request.Body, cancellationToken).ConfigureAwait(false);
-            return await InputFormatterResult.SuccessAsync(array).ConfigureAwait(false);
+            return await ReadArrayAsync(context, binding, shape.ElementType, cancellationToken).ConfigureAwait(false);
         }
 
-        var result = await ReadSingleAsync(binding, httpContext.Request.Body, cancellationToken).ConfigureAwait(false);
-        return await InputFormatterResult.SuccessAsync(result).ConfigureAwait(false);
+        return await ReadSingleAsync(context, binding, cancellationToken).ConfigureAwait(false);
     }
 
     private ByteMapperBinding GetRequiredBinding(Type elementType, Type? profile)
@@ -65,23 +68,29 @@ public sealed class ByteMapperInputFormatter : InputFormatter
         return binding ?? throw new InvalidOperationException($"No ByteMapperBinding registered for {elementType.FullName} (profile={(profile is null ? "default" : profile.FullName)}).");
     }
 
-    private static async ValueTask<object?> ReadSingleAsync(
+    private static async ValueTask<InputFormatterResult> ReadSingleAsync(
+        InputFormatterContext context,
         ByteMapperBinding binding,
-        Stream body,
         CancellationToken cancellationToken)
     {
         var size = binding.Size;
-        var buffer = ArrayPool<byte>.Shared.Rent(size);
+        var buffer = ArrayPool<byte>.Shared.Rent(size + 1);
         try
         {
-            if (!await body.ReadExactAsync(buffer, size, cancellationToken).ConfigureAwait(false))
+            var read = await context.HttpContext.Request.Body.ReadAtLeastAsync(buffer.AsMemory(0, size + 1), size + 1, false, cancellationToken).ConfigureAwait(false);
+            if (read == 0)
             {
-                return null;
+                return await InputFormatterResult.SuccessAsync(null).ConfigureAwait(false);
+            }
+
+            if (read != size)
+            {
+                return LengthMismatch(context, size);
             }
 
             var target = binding.Factory();
             binding.Read(buffer.AsSpan(0, size), target);
-            return target;
+            return await InputFormatterResult.SuccessAsync(target).ConfigureAwait(false);
         }
         finally
         {
@@ -89,14 +98,14 @@ public sealed class ByteMapperInputFormatter : InputFormatter
         }
     }
 
-    private async ValueTask<Array> ReadArrayAsync(
+    private async ValueTask<InputFormatterResult> ReadArrayAsync(
+        InputFormatterContext context,
         ByteMapperBinding elementBinding,
         Type elementType,
-        Stream body,
         CancellationToken cancellationToken)
     {
         var items = new List<object>();
-        await body.ReadRecordsAsync(
+        var remaining = await context.HttpContext.Request.Body.ReadRecordsAsync(
             elementBinding.Size,
             options.BufferSize,
             (Items: items, Binding: elementBinding),
@@ -107,16 +116,19 @@ public sealed class ByteMapperInputFormatter : InputFormatter
                 s.Items.Add(target);
             },
             cancellationToken).ConfigureAwait(false);
-
-        var array = CreateArrayInstance(elementType, items.Count);
-        for (var i = 0; i < items.Count; i++)
+        if (remaining > 0)
         {
-            array.SetValue(items[i], i);
+            return LengthMismatch(context, elementBinding.Size);
         }
 
-        return array;
+        var array = ByteMapperModelShapeResolver.CreateArray(elementType, items.Count);
+        ((ICollection)items).CopyTo(array, 0);
+        return await InputFormatterResult.SuccessAsync(array).ConfigureAwait(false);
     }
 
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "elementType is a registered ByteMapper entity type; array creation is safe at runtime.")]
-    private static Array CreateArrayInstance(Type elementType, int count) => Array.CreateInstance(elementType, count);
+    private static InputFormatterResult LengthMismatch(InputFormatterContext context, int size)
+    {
+        context.ModelState.TryAddModelError(context.ModelName, $"The request body length does not match the record size. size=[{size}]");
+        return InputFormatterResult.Failure();
+    }
 }

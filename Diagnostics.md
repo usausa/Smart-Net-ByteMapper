@@ -13,7 +13,7 @@
 |---|---|---|---|
 | SBM0101 | ❌ Error | Return-value `Read` method needs a parameterless constructor on the target type that the mapper class can call (internal in the same assembly included), and the type must not have required members | Add a parameterless constructor (with `[SetsRequiredMembers]` when the type has required members), or read into an existing instance |
 | SBM0102 | ❌ Error | `[Map]` and `[MapProfile]` are both specified on the type | Specify either `[Map]` or `[MapProfile]`, not both |
-| SBM0103 | ❌ Error | Profile type has no `[Map]` attribute | Add `[Map]` to the profile type |
+| SBM0103 | ❌ Error | Profile type has neither `[MapProfile]` nor `[Map]` | Add `[MapProfile]` to the profile type |
 | SBM0104 | ❌ Error | Target type has no `[Map]` attribute and no `Profile` is specified | Add `[Map]` to the target type, or specify `Profile` |
 
 ## Member
@@ -22,7 +22,7 @@
 |---|---|---|---|
 | SBM0201 | ❌ Error | Property declared in the profile is not found in the target type | Correct the property name, or add the property to the target type |
 | SBM0202 | ❌ Error | Property cannot be assigned by the reader or read by the writer (static, inaccessible, init-only, required, obsolete as an error, or without the accessor) | Make the property an instance property with an accessible setter (reader) or getter (writer) |
-| SBM0203 | ❌ Error | Member type is not supported by `[MapBinary]` | Use a type supported by `MapBinary` |
+| SBM0203 | ❌ Error | Member type is not supported by the mapping attribute | Use a member type supported by the attribute, or another mapping attribute |
 | SBM0204 | ❌ Error | Converter does not satisfy the converter contract, or its `Read` / `Write` type does not fit the property | Implement the converter contract, or use a converter for the property type |
 | SBM0205 | ⚠️ Warning | Property-level mapping attributes are ignored under `[MapProfile]` | Use the `[Map...Member]` attributes instead |
 | SBM0206 | ⚠️ Warning | Member-mapping attributes are ignored because the type uses `[Map]` | Switch the type to `[MapProfile]`, or remove the member-mapping attributes |

@@ -8,6 +8,45 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+internal sealed class ChunkedStream(byte[] data, int chunkSize) : Stream
+{
+    private int position;
+
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override void Flush()
+    {
+    }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        if (position >= data.Length)
+        {
+            return ValueTask.FromResult(0);
+        }
+
+        var available = Math.Min(chunkSize, data.Length - position);
+        var toRead = Math.Min(available, buffer.Length);
+        data.AsSpan(position, toRead).CopyTo(buffer.Span);
+        position += toRead;
+        return ValueTask.FromResult(toRead);
+    }
+}
+
 public class ReadRecordsAsyncTests
 {
     private const int ElementSize = 4;
@@ -99,6 +138,16 @@ public class ReadRecordsAsyncTests
         var items = await ReadAllAsync(stream, bufferSize: 64);
 
         Assert.Equal(3, items.Count);
+    }
+
+    [Fact]
+    public async Task WhenTrailingPartialElementThenReturnsItsLength()
+    {
+        await using var stream = new ChunkedStream(MakeRecords(3)[..^1], chunkSize: 3);
+
+        var remaining = await stream.ReadRecordsAsync(ElementSize, 6, 0, static (_, _) => { }, CancellationToken.None);
+
+        Assert.Equal(3, remaining);
     }
 
     [Fact]

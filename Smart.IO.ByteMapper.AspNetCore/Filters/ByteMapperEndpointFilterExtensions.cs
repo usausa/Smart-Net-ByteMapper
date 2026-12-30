@@ -9,14 +9,14 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 // Strongly-typed extension methods for registering ByteMapper body binding on Minimal API route handlers.
-// No reflection is used: typeof(T) resolves the binding at compile time.
+// typeof(T) resolves the binding at compile time.
 // For POST/PUT endpoints the parsed value is stored in HttpContext.Items under the key typeof(T)
 // so that handlers can retrieve it without triggering ASP.NET Core's JSON body binder.
 // Use GetByteMapperBody<T> to retrieve the value inside a handler.
 public static class ByteMapperEndpointFilterExtensions
 {
     // Retrieves a body value parsed by WithByteMapperBody<T> from HttpContext.Items.
-    // Returns null if the filter has not run or the body was too short.
+    // Returns null if the filter has not run or the body was empty.
     public static T? GetByteMapperBody<T>(this HttpContext httpContext)
         where T : class
         => httpContext.Items[typeof(T)] as T;
@@ -33,8 +33,10 @@ public static class ByteMapperEndpointFilterExtensions
     // and writes the return value back as binary when the handler returns a T.
     public static RouteHandlerBuilder WithByteMapperBody<T>(
         this RouteHandlerBuilder builder)
-        => builder.AddEndpointFilterFactory((_, next) =>
-            async invocationContext =>
+        => builder.AddEndpointFilterFactory((factoryContext, next) =>
+        {
+            var index = FindArgumentIndex<T>(factoryContext);
+            return async invocationContext =>
             {
                 var registry = invocationContext.HttpContext.RequestServices
                     .GetRequiredService<ByteMapperRegistry>();
@@ -42,7 +44,10 @@ public static class ByteMapperEndpointFilterExtensions
                     ?? throw new InvalidOperationException(
                         $"No ByteMapperBinding registered for {typeof(T).FullName} (profile=default).");
 
-                await ReadIntoArgumentAsync(invocationContext, binding).ConfigureAwait(false);
+                if (!await ReadIntoArgumentAsync(invocationContext, binding, index).ConfigureAwait(false))
+                {
+                    return TypedResults.BadRequest();
+                }
 
                 var result = await next(invocationContext).ConfigureAwait(false);
                 if (result is T typed)
@@ -51,15 +56,18 @@ public static class ByteMapperEndpointFilterExtensions
                 }
 
                 return result;
-            });
+            };
+        });
 
     // Reads the HTTP request body as TEntity using the registered ByteMapperBinding<T> for the specified
     // profile, and writes the return value back as binary when the handler returns a TEntity.
     public static RouteHandlerBuilder WithByteMapperBody<TEntity, TProfile>(
         this RouteHandlerBuilder builder)
         where TProfile : class
-        => builder.AddEndpointFilterFactory((_, next) =>
-            async invocationContext =>
+        => builder.AddEndpointFilterFactory((factoryContext, next) =>
+        {
+            var index = FindArgumentIndex<TEntity>(factoryContext);
+            return async invocationContext =>
             {
                 var registry = invocationContext.HttpContext.RequestServices
                     .GetRequiredService<ByteMapperRegistry>();
@@ -67,7 +75,10 @@ public static class ByteMapperEndpointFilterExtensions
                     ?? throw new InvalidOperationException(
                         $"No ByteMapperBinding registered for {typeof(TEntity).FullName} (profile={typeof(TProfile).FullName}).");
 
-                await ReadIntoArgumentAsync(invocationContext, binding).ConfigureAwait(false);
+                if (!await ReadIntoArgumentAsync(invocationContext, binding, index).ConfigureAwait(false))
+                {
+                    return TypedResults.BadRequest();
+                }
 
                 var result = await next(invocationContext).ConfigureAwait(false);
                 if (result is TEntity typed)
@@ -76,7 +87,8 @@ public static class ByteMapperEndpointFilterExtensions
                 }
 
                 return result;
-            });
+            };
+        });
 
     // ----------------------------------------------------------------
     // Array
@@ -85,8 +97,10 @@ public static class ByteMapperEndpointFilterExtensions
     // Reads the HTTP request body as T[] using the registered ByteMapperArrayBinding<T>.
     public static RouteHandlerBuilder WithByteMapperArrayBody<T>(
         this RouteHandlerBuilder builder)
-        => builder.AddEndpointFilterFactory((_, next) =>
-            async invocationContext =>
+        => builder.AddEndpointFilterFactory((factoryContext, next) =>
+        {
+            var index = FindArgumentIndex<T[]>(factoryContext);
+            return async invocationContext =>
             {
                 var registry = invocationContext.HttpContext.RequestServices
                     .GetRequiredService<ByteMapperRegistry>();
@@ -94,8 +108,10 @@ public static class ByteMapperEndpointFilterExtensions
                     ?? throw new InvalidOperationException(
                         $"No ByteMapperArrayBinding registered for {typeof(T).FullName} (profile=default).");
 
-                var items = await ReadArrayAsync(invocationContext.HttpContext, binding).ConfigureAwait(false);
-                ReplaceArgument(invocationContext, items);
+                if (!await ReadIntoArgumentAsync(invocationContext, binding, index).ConfigureAwait(false))
+                {
+                    return TypedResults.BadRequest();
+                }
 
                 var result = await next(invocationContext).ConfigureAwait(false);
                 if (result is T[] typedArray)
@@ -104,14 +120,17 @@ public static class ByteMapperEndpointFilterExtensions
                 }
 
                 return result;
-            });
+            };
+        });
 
     // Reads the HTTP request body as TEntity[] using the registered ByteMapperArrayBinding<T> for the specified profile.
     public static RouteHandlerBuilder WithByteMapperArrayBody<TEntity, TProfile>(
         this RouteHandlerBuilder builder)
         where TProfile : class
-        => builder.AddEndpointFilterFactory((_, next) =>
-            async invocationContext =>
+        => builder.AddEndpointFilterFactory((factoryContext, next) =>
+        {
+            var index = FindArgumentIndex<TEntity[]>(factoryContext);
+            return async invocationContext =>
             {
                 var registry = invocationContext.HttpContext.RequestServices
                     .GetRequiredService<ByteMapperRegistry>();
@@ -119,8 +138,10 @@ public static class ByteMapperEndpointFilterExtensions
                     ?? throw new InvalidOperationException(
                         $"No ByteMapperArrayBinding registered for {typeof(TEntity).FullName} (profile={typeof(TProfile).FullName}).");
 
-                var items = await ReadArrayAsync(invocationContext.HttpContext, binding).ConfigureAwait(false);
-                ReplaceArgument(invocationContext, items);
+                if (!await ReadIntoArgumentAsync(invocationContext, binding, index).ConfigureAwait(false))
+                {
+                    return TypedResults.BadRequest();
+                }
 
                 var result = await next(invocationContext).ConfigureAwait(false);
                 if (result is TEntity[] typedArray)
@@ -129,26 +150,29 @@ public static class ByteMapperEndpointFilterExtensions
                 }
 
                 return result;
-            });
+            };
+        });
 
     // ----------------------------------------------------------------
     // Helpers
     // ----------------------------------------------------------------
 
-    private static async ValueTask ReadIntoArgumentAsync<T>(
+    private static async ValueTask<bool> ReadIntoArgumentAsync<T>(
         EndpointFilterInvocationContext context,
-        ByteMapperBinding<T> binding)
+        ByteMapperBinding<T> binding,
+        int index)
     {
         var httpContext = context.HttpContext;
         var size = binding.Size;
-        var buffer = ArrayPool<byte>.Shared.Rent(size);
+        var buffer = ArrayPool<byte>.Shared.Rent(size + 1);
         try
         {
-            if (!await httpContext.Request.Body
-                .ReadExactAsync(buffer, size, httpContext.RequestAborted)
-                .ConfigureAwait(false))
+            var read = await httpContext.Request.Body
+                .ReadAtLeastAsync(buffer.AsMemory(0, size + 1), size + 1, false, httpContext.RequestAborted)
+                .ConfigureAwait(false);
+            if (read != size)
             {
-                return;
+                return read == 0;
             }
 
             var target = binding.Create();
@@ -156,8 +180,9 @@ public static class ByteMapperEndpointFilterExtensions
 
             // Store in HttpContext.Items so handlers that take HttpContext can retrieve it.
             httpContext.Items[typeof(T)] = target;
-            // Also replace the matching argument slot if one exists (e.g. nullable T? param).
-            ReplaceArgument(context, target);
+            // Also replace the matching argument slot if one exists.
+            ReplaceArgument(context, index, target);
+            return true;
         }
         finally
         {
@@ -165,13 +190,15 @@ public static class ByteMapperEndpointFilterExtensions
         }
     }
 
-    private static async ValueTask<T[]> ReadArrayAsync<T>(
-        HttpContext httpContext,
-        ByteMapperArrayBinding<T> binding)
+    private static async ValueTask<bool> ReadIntoArgumentAsync<T>(
+        EndpointFilterInvocationContext context,
+        ByteMapperArrayBinding<T> binding,
+        int index)
     {
+        var httpContext = context.HttpContext;
         var bufferSize = httpContext.RequestServices.GetService<ByteMapperFormatterOptions>()?.BufferSize ?? ByteMapperFormatterOptions.DefaultBufferSize;
         var items = new List<T>();
-        await httpContext.Request.Body.ReadRecordsAsync(
+        var remaining = await httpContext.Request.Body.ReadRecordsAsync(
             binding.ElementSize,
             bufferSize,
             (items, binding),
@@ -182,34 +209,32 @@ public static class ByteMapperEndpointFilterExtensions
                 s.items.Add(item);
             },
             httpContext.RequestAborted).ConfigureAwait(false);
+        if (remaining > 0)
+        {
+            return false;
+        }
 
         var result = items.ToArray();
         // Store in HttpContext.Items so handlers that take HttpContext can retrieve it.
         httpContext.Items[typeof(T[])] = result;
-        return result;
+        // Also replace the matching argument slot if one exists.
+        ReplaceArgument(context, index, result);
+        return true;
     }
 
-    private static void ReplaceArgument<T>(EndpointFilterInvocationContext context, T value)
+    private static int FindArgumentIndex<T>(EndpointFilterFactoryContext context) =>
+        Array.FindIndex(context.MethodInfo.GetParameters(), static x => x.ParameterType == typeof(T));
+
+    private static void ReplaceArgument<T>(EndpointFilterInvocationContext context, int index, T value)
     {
-        for (var i = 0; i < context.Arguments.Count; i++)
+        if (index >= 0)
         {
-            if (context.Arguments[i] is T)
-            {
-                context.Arguments[i] = value;
-                return;
-            }
-        }
-
-        // If no slot was pre-populated (e.g. nullable), try null slot
-        for (var i = 0; i < context.Arguments.Count; i++)
-        {
-            if (context.Arguments[i] is null)
-            {
-                context.Arguments[i] = value;
-                return;
-            }
+            context.Arguments[index] = value;
         }
     }
+
+    internal static string GetContentType(HttpContext httpContext) =>
+        httpContext.RequestServices.GetService<ByteMapperFormatterOptions>()?.SupportedMediaTypes.FirstOrDefault() ?? "application/octet-stream";
 }
 
 // ----------------------------------------------------------------
@@ -236,7 +261,7 @@ internal sealed class ByteMapperResult<T> : IResult
             var span = buffer.AsSpan(0, size);
             span.Clear();
             binding.Write(value, span);
-            httpContext.Response.ContentType = "application/octet-stream";
+            httpContext.Response.ContentType ??= ByteMapperEndpointFilterExtensions.GetContentType(httpContext);
             httpContext.Response.ContentLength = size;
             await httpContext.Response.Body
                 .WriteAsync(buffer.AsMemory(0, size), httpContext.RequestAborted)
@@ -267,7 +292,7 @@ internal sealed class ByteMapperArrayResult<T> : IResult
         var buffer = ArrayPool<byte>.Shared.Rent(elementSize);
         try
         {
-            httpContext.Response.ContentType = "application/octet-stream";
+            httpContext.Response.ContentType ??= ByteMapperEndpointFilterExtensions.GetContentType(httpContext);
             httpContext.Response.ContentLength = totalSize;
             foreach (var item in values)
             {

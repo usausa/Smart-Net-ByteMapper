@@ -120,5 +120,12 @@ public sealed class MapController : Controller
     [HttpPost]
     [ByteMapperProfile(typeof(SampleDataCodeNameProfile))]
     public IActionResult PostProfileCodeName([FromBody] SampleData[] values)
-        => Ok(new { count = values.Length });
+    {
+        if (!ModelState.IsValid)
+        {
+            return BadRequest(ModelState);
+        }
+
+        return Ok(new { count = values.Length });
+    }
 }

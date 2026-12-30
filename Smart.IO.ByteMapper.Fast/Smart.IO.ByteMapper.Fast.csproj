@@ -10,7 +10,7 @@
   <PropertyGroup>
     <PackageId>Usa.Smart.IO.ByteMapper.Fast</PackageId>
     <Title>Smart.IO.ByteMapper.Fast</Title>
-    <Description>Template source generator.</Description>
+    <Description>Smart byte mapper library fast converters (AOT compatible).</Description>
     <PackageTags>sourcegenerator</PackageTags>
   </PropertyGroup>
 
