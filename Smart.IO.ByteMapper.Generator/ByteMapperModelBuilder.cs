@@ -43,6 +43,11 @@ internal static class ByteMapperModelBuilder
         }
 
         var containingType = symbol.ContainingType;
+        if (!context.CanAddPartialDeclaration())
+        {
+            return Results.Error<MapperMethodModel>(new DiagnosticInfo(Diagnostics.InvalidContainingType, syntax.Identifier.GetLocation(), containingType.ToDisplayString()));
+        }
+
         var ns = String.IsNullOrEmpty(containingType.ContainingNamespace.Name)
             ? string.Empty
             : containingType.ContainingNamespace.ToDisplayString();
@@ -69,7 +74,6 @@ internal static class ByteMapperModelBuilder
                     string.Empty,
                     EquatableArray<MemberMappingModel>.Empty,
                     EquatableArray<TypeMappingModel>.Empty,
-                    EquatableArray<DiagnosticInfo>.Empty,
                     IsFallback: true,
                     TypeName: typeName),
                 new EquatableArray<DiagnosticInfo>(reported));
@@ -267,11 +271,12 @@ internal static class ByteMapperModelBuilder
             targetParamName,
             new EquatableArray<MemberMappingModel>(members),
             new EquatableArray<TypeMappingModel>(typeMappings),
-            new EquatableArray<DiagnosticInfo>(diagnostics),
             TypeName: typeName,
             HasMethodImpl: hasMethodImpl);
 
-        return Results.Success(model);
+        return diagnostics.Count == 0
+            ? Results.Success(model)
+            : new Result<MapperMethodModel>(model, new EquatableArray<DiagnosticInfo>(diagnostics));
     }
 
     private static bool IsObsoleteError(ISymbol symbol) =>
@@ -402,7 +407,7 @@ internal static class ByteMapperModelBuilder
         // Walk properties in attribute source type and its base classes / 属性ソース型と基底クラスのプロパティを順に走査する
         foreach (var member in attrSourceType.GetPropertiesWithBase())
         {
-            foreach (var attr in member.GetAttributes())
+            foreach (var attr in member.GetAttributes(inherit: true))
             {
                 // ReSharper disable UseNullPropagation
                 if (attr.AttributeClass is null)
@@ -536,19 +541,21 @@ internal static class ByteMapperModelBuilder
             return null;
         }
 
-        // SBM0203: check [ConverterSupportedTypes] on the attribute class
-        // SBM0203 チェック: 属性クラスの [ConverterSupportedTypes] でプロパティ型が許可されているか検証する
-        if (!CheckSupportedTypes(attrClass, targetProp.Type, syntax, methodSymbol, targetProp, errors))
-        {
-            return null;
-        }
-
         // SBM0204: converter Read/Write must be instance methods / コンバーターの Read/Write はインスタンスメソッドである必要がある
         // The source builder always emits instance calls (field.Read / field.Write), so a static
         // Read or Write would break with a plain compile error rather than a diagnostic.
         var namedConverterType = converterType as INamedTypeSymbol;
         var readMethod = namedConverterType?.GetMembers("Read").OfType<IMethodSymbol>().FirstOrDefault();
         var writeMethod = namedConverterType?.GetMembers("Write").OfType<IMethodSymbol>().FirstOrDefault();
+
+        // SBM0203: check [ConverterSupportedTypes] on the attribute class
+        // SBM0203 チェック: 属性クラスの [ConverterSupportedTypes] でプロパティ型が許可されているか検証する
+        var valueType = readMethod?.ReturnType ?? ((writeMethod is { Parameters.Length: 2 }) ? writeMethod.Parameters[1].Type : null);
+        if (!CheckSupportedTypes(attrClass, targetProp.Type, valueType, syntax, methodSymbol, targetProp, errors))
+        {
+            return null;
+        }
+
         var readValueOrDefault =
             (readMethod?.ReturnType is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullableReturn)
             && SymbolEqualityComparer.Default.Equals(nullableReturn.TypeArguments[0], targetProp.Type);
@@ -607,7 +614,7 @@ internal static class ByteMapperModelBuilder
     // 型のいずれかのプロパティにコンバーター属性があるか（[MapProfile] 下での警告に使用）。
     private static bool HasPropertyMappingAttribute(ITypeSymbol type, INamedTypeSymbol propertyAttrBase) =>
         type.GetPropertiesWithBase()
-            .Any(p => p.GetAttributes().Any(a => a.AttributeClass?.FindConverterAttributeBase(propertyAttrBase) is not null));
+            .Any(p => p.GetAttributes(inherit: true).Any(a => a.AttributeClass?.FindConverterAttributeBase(propertyAttrBase) is not null));
 
     // Checks [ConverterSupportedTypes] on the attribute class against the target property type.
     // Returns false (and adds SBM0203) when the type is not supported.
@@ -616,6 +623,7 @@ internal static class ByteMapperModelBuilder
     private static bool CheckSupportedTypes(
         INamedTypeSymbol attrClass,
         ITypeSymbol propType,
+        ITypeSymbol? valueType,
         MethodDeclarationSyntax syntax,
         IMethodSymbol methodSymbol,
         IPropertySymbol prop,
@@ -643,21 +651,35 @@ internal static class ByteMapperModelBuilder
             return true;
         }
 
-        var propTypeFqn = propType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        foreach (var typeConst in supportedTypes.Values)
+        var allowedTypes = supportedTypes.Values.Select(static x => x.Value).OfType<ITypeSymbol>().ToList();
+        if (allowedTypes.Any(x => SymbolEqualityComparer.Default.Equals(x, propType)) &&
+            IsSupportedTypeArgument(attrClass, valueType, allowedTypes))
         {
-            if (typeConst.Value is ITypeSymbol allowedType)
-            {
-                if (allowedType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == propTypeFqn)
-                {
-                    return true;
-                }
-            }
+            return true;
         }
 
         errors.Add(new DiagnosticInfo(Diagnostics.UnsupportedBinaryType, syntax.Identifier.GetLocation(), methodSymbol.Name, prop.Name));
         return false;
     }
+
+    // The type argument of the attribute (e.g. T of [MapBinary<T>]) can differ from the property type, so it is
+    // checked too when it is the type the converter reads and writes.
+    // 属性の型引数（例: [MapBinary<T>] の T）はプロパティ型と違ってもよいため、コンバーターが読み書きする型であれば
+    // 型引数も検証する。
+    private static bool IsSupportedTypeArgument(INamedTypeSymbol attrClass, ITypeSymbol? valueType, IEnumerable<ITypeSymbol> allowedTypes)
+    {
+        if ((valueType is null) || (attrClass.TypeArguments.Length != 1))
+        {
+            return true;
+        }
+
+        var typeArgument = attrClass.TypeArguments[0];
+        return !SymbolEqualityComparer.Default.Equals(UnwrapNullable(valueType), typeArgument) ||
+               allowedTypes.Any(x => SymbolEqualityComparer.Default.Equals(UnwrapNullable(x), typeArgument));
+    }
+
+    private static ITypeSymbol UnwrapNullable(ITypeSymbol type) =>
+        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } named ? named.TypeArguments[0] : type;
 
     // leadingCtorArgs is the number of leading attribute ctor args that are not converter positional args:
     // 1 for property attributes (offset), 2 for member attributes (member name, offset).
@@ -889,10 +911,10 @@ internal static class ByteMapperModelBuilder
 
             if (Kind == MapperKind.Writer)
             {
-                return (property.GetMethod is { } getter) && SemanticModel.IsAccessible(Position, getter) && !IsObsoleteError(getter);
+                return (property.GetOwnOrInheritedGetMethod() is { } getter) && SemanticModel.IsAccessible(Position, getter) && !IsObsoleteError(getter);
             }
 
-            return (property.SetMethod is { IsInitOnly: false } setter) && SemanticModel.IsAccessible(Position, setter) && !IsObsoleteError(setter) &&
+            return (property.GetOwnOrInheritedSetMethod() is { IsInitOnly: false } setter) && SemanticModel.IsAccessible(Position, setter) && !IsObsoleteError(setter) &&
                    !((Shape == MapperShape.NewInstance) && property.IsRequired);
         }
 

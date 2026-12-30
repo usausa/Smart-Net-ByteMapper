@@ -15,10 +15,10 @@ internal sealed record EndPointModel(
     bool WriterReturnsArray,
     // Mapped entity
     string EntityTypeFqn,
+    string EntityTypeName,
     bool IsEntityPublic,
     string? ProfileTypeFqn,
     int Size,
     // Options
     bool GenerateArrayBinding,
-    string RootNamespace,
     string NameSuffix);

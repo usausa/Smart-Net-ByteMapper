@@ -27,11 +27,11 @@ public class ByteMapperAspNetCoreSourceBuilderTests
             "Write",
             false,
             entityFqn,
+            entityFqn,
             true,
             profileFqn,
             size,
             generateArray,
-            "Test",
             nameSuffix);
 
     private static string BuildBinding(EndPointModel ep)

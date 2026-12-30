@@ -112,6 +112,35 @@ public class DiagnosticTests
         Assert.Contains(diagnostics, static d => d.Id == "SBM0002");
     }
 
+    [Theory]
+    [InlineData("public static partial class Outer", "public static class Mappers", "CS8795")]
+    [InlineData("public static class Outer", "public static partial class Mappers", "CS8795")]
+    [InlineData("file static partial class Outer", "public static partial class Mappers", "CS8795")]
+    public void Sbm0003InvalidContainingTypeEmitsDiagnostic(string outer, string inner, string compilerError)
+    {
+        var source = $$"""
+            using System;
+            using Smart.IO.ByteMapper;
+
+            [Map(4, UseDelimiter = false)]
+            public sealed class Record { [MapBinary<int>(0)] public int Id { get; set; } }
+
+            {{outer}}
+            {
+                {{inner}}
+                {
+                    [ByteReader]
+                    public static partial void Read(ReadOnlySpan<byte> buffer, Record target);
+                }
+            }
+            """;
+
+        var problems = GeneratorTestHelper.GetProblemIds(source);
+
+        Assert.Contains("SBM0003", problems);
+        Assert.All(problems.Where(static x => x != "SBM0003"), x => Assert.Contains(x, new[] { compilerError, "CS0751" }));
+    }
+
     // ------------------------------------------------------------
     // Type (01xx)
     // ------------------------------------------------------------
@@ -296,6 +325,56 @@ public class DiagnosticTests
 
         // Assert
         Assert.Contains(diagnostics, static x => x.Id == "SBM0203");
+    }
+
+    [Theory]
+    [InlineData("[MapBinary<char>(0)] public int Value { get; set; }", true)]
+    [InlineData("[MapNumberText<byte>(0, 3)] public int? Value { get; set; }", true)]
+    [InlineData("[MapFastInteger<byte>(0, 3)] public int? Value { get; set; }", true)]
+    [InlineData("[MapBinary<byte>(0)] public int Value { get; set; }", false)]
+    [InlineData("[MapBinary<byte>(0)] public byte Value { get; set; }", false)]
+    [InlineData("[MapBinary<sbyte>(0)] public sbyte Value { get; set; }", false)]
+    [InlineData("[MapBinary<short>(0)] public int Value { get; set; }", false)]
+    [InlineData("[MapNumberText<short>(0, 3)] public int? Value { get; set; }", false)]
+    [InlineData("[MapFastInteger<short>(0, 3)] public int? Value { get; set; }", false)]
+    [InlineData("[MapTagged<Tag>(0)] public int Value { get; set; }", false)]
+    public void Sbm0203UnsupportedTypeArgumentEmitsDiagnostic(string property, bool expected)
+    {
+        var source = $$"""
+            using System;
+            using Smart.IO.ByteMapper;
+
+            public sealed class Tag;
+
+            public sealed class TaggedConverter<T>
+            {
+                public const int Size = 4;
+
+                public int Read(ReadOnlySpan<byte> buffer) => 0;
+
+                public void Write(Span<byte> buffer, int value) { }
+            }
+
+            [ConverterSupportedTypes(typeof(int))]
+            public sealed class MapTaggedAttribute<T> : ByteMapperPropertyAttribute<TaggedConverter<T>>
+            {
+                public MapTaggedAttribute(int offset)
+                    : base(offset)
+                {
+                }
+            }
+
+            [Map(8)]
+            public sealed class Record { {{property}} }
+
+            public static partial class Mappers
+            {
+                [ByteReader]
+                public static partial void Read(ReadOnlySpan<byte> buffer, Record target);
+            }
+            """;
+
+        Assert.Equal(expected ? ["SBM0203"] : [], GeneratorTestHelper.GetProblemIds(source));
     }
 
     [Fact]

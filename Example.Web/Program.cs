@@ -1,7 +1,8 @@
 using System.Text;
 
-using Example;
 using Example.Web.MinimalApi;
+
+using Smart.IO.ByteMapper.AspNetCore;
 
 #pragma warning disable CA1852
 

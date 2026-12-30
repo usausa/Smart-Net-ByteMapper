@@ -31,4 +31,7 @@ internal static class AspNetCoreGeneratorTestHelper
 
     public static IncrementalRunResult RunIncremental(string source, string addedSource) =>
         Runner.WithTracking().RunIncremental(source, addedSource);
+
+    public static IncrementalRunResult RunIncrementalEdit(string source, string editedSource) =>
+        Runner.WithTracking().RunIncrementalEdit(source, editedSource);
 }

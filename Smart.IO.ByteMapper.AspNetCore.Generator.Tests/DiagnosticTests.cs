@@ -1,5 +1,6 @@
 namespace Smart.IO.ByteMapper.AspNetCore.Generator.Tests;
 
+using System.Globalization;
 using System.Reflection;
 
 using Microsoft.CodeAnalysis;
@@ -202,9 +203,191 @@ public class DiagnosticTests
         Assert.DoesNotContain("CS8785", problems);
     }
 
+    [Fact]
+    public void Sbm1004StructEntityEmitsDiagnostic()
+    {
+        var source = Entity.Replace("public sealed class SampleData", "public struct SampleData", StringComparison.Ordinal).Replace(" = default!;", string.Empty, StringComparison.Ordinal) +
+            """
+
+            [ByteMapperEndpoint]
+            public static partial class SampleDataMappers
+            {
+                [ByteReader]
+                public static partial void Read(ReadOnlySpan<byte> source, ref SampleData target);
+
+                [ByteWriter]
+                public static partial void Write(Span<byte> destination, SampleData source);
+            }
+            """;
+
+        Assert.Equal(["SBM1004"], AspNetCoreGeneratorTestHelper.GetProblemIds(source));
+    }
+
+    [Fact]
+    public void Sbm1007DuplicateEntityRegistersTheFirstOnly()
+    {
+        var source = Entity +
+            """
+
+            [ByteMapperEndpoint]
+            public static partial class FirstMappers
+            {
+                [ByteReader]
+                public static partial void Read(ReadOnlySpan<byte> source, SampleData target);
+
+                [ByteWriter]
+                public static partial void Write(Span<byte> destination, SampleData source);
+            }
+
+            [ByteMapperEndpoint]
+            public static partial class SecondMappers
+            {
+                [ByteReader]
+                public static partial void Read(ReadOnlySpan<byte> source, SampleData target);
+
+                [ByteWriter]
+                public static partial void Write(Span<byte> destination, SampleData source);
+            }
+            """;
+
+        var reported = Assert.Single(AspNetCoreGeneratorTestHelper.GetDiagnostics(source));
+        Assert.Equal("SBM1007", reported.Id);
+        Assert.Contains("class=[Test.SecondMappers], other=[Test.FirstMappers], entity=[Test.SampleData]", reported.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.DoesNotContain(AspNetCoreGeneratorTestHelper.GetGeneratedSources(source), static x => x.Contains("global::Test.SecondMappers.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SameEntityWithProfileIsNotDuplicate()
+    {
+        var source = Entity +
+            """
+
+            [MapProfile(13)]
+            [MapTextMember(nameof(SampleData.Code), 0, 13)]
+            public sealed class SampleDataProfile
+            {
+            }
+
+            [ByteMapperEndpoint]
+            public static partial class FirstMappers
+            {
+                [ByteReader]
+                public static partial void Read(ReadOnlySpan<byte> source, SampleData target);
+
+                [ByteWriter]
+                public static partial void Write(Span<byte> destination, SampleData source);
+            }
+
+            [ByteMapperEndpoint]
+            public static partial class SecondMappers
+            {
+                [ByteReader(Profile = typeof(SampleDataProfile))]
+                public static partial void Read(ReadOnlySpan<byte> source, SampleData target);
+
+                [ByteWriter(Profile = typeof(SampleDataProfile))]
+                public static partial void Write(Span<byte> destination, SampleData source);
+            }
+            """;
+
+        Assert.Empty(AspNetCoreGeneratorTestHelper.GetProblemIds(source));
+    }
+
+    [Theory]
+    [InlineData("private", "internal")]
+    [InlineData("internal", "private")]
+    public void Sbm1008NotReferableTypeEmitsDiagnostic(string entity, string profile)
+    {
+        var source = Entity +
+            $$"""
+
+            public static partial class Outer
+            {
+                {{entity}} sealed class NestedData
+                {
+                    public string Code { get; set; } = default!;
+                }
+
+                [MapProfile(13)]
+                [MapTextMember(nameof(NestedData.Code), 0, 13)]
+                {{profile}} sealed class NestedProfile
+                {
+                }
+
+                [ByteMapperEndpoint]
+                internal static partial class NestedMappers
+                {
+                    [ByteReader(Profile = typeof(NestedProfile))]
+                    private static partial void Read(ReadOnlySpan<byte> source, NestedData target);
+
+                    [ByteWriter(Profile = typeof(NestedProfile))]
+                    private static partial void Write(Span<byte> destination, NestedData source);
+                }
+            }
+            """;
+
+        Assert.Equal(["SBM1008"], AspNetCoreGeneratorTestHelper.GetProblemIds(source));
+    }
+
     // ------------------------------------------------------------
     // Valid
     // ------------------------------------------------------------
+
+    [Theory]
+    [InlineData("namespace Test;", "")]
+    [InlineData("", "")]
+    [InlineData("", "namespace First.Models { internal static class Unrelated; }")]
+    public void RegistrationIsInLibraryNamespace(string declaration, string added)
+    {
+        var source = Entity.Replace("namespace Test;", declaration, StringComparison.Ordinal) +
+            """
+
+            [ByteMapperEndpoint]
+            public static partial class SampleDataMappers
+            {
+                [ByteReader]
+                public static partial void Read(ReadOnlySpan<byte> source, SampleData target);
+
+                [ByteWriter]
+                public static partial void Write(Span<byte> destination, SampleData source);
+            }
+
+            public static class Startup
+            {
+                public static void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services) =>
+                    services.AddByteMapperFormatters(static x => x.SupportedMediaTypes.Add("text/x-fixedrecord"));
+            }
+
+            """ + added;
+
+        Assert.Empty(AspNetCoreGeneratorTestHelper.GetProblemIds(source));
+    }
+
+    [Fact]
+    public void NullableTypeArgumentCompilesWithoutWarning()
+    {
+        var source = "#nullable enable\n" + Entity +
+            """
+
+            [Map(4)]
+            public sealed class Record<T>
+            {
+                [MapText(0, 4)]
+                public string Code { get; set; } = default!;
+            }
+
+            [ByteMapperEndpoint]
+            public static partial class RecordMappers
+            {
+                [ByteReader]
+                public static partial void Read(ReadOnlySpan<byte> source, Record<string?> target);
+
+                [ByteWriter]
+                public static partial void Write(Span<byte> destination, Record<string?> source);
+            }
+            """;
+
+        Assert.Empty(AspNetCoreGeneratorTestHelper.GetProblemIds(source));
+    }
 
     [Fact]
     public void ValidEndPointEmitsNoDiagnostic()

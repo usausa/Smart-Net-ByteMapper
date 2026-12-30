@@ -115,17 +115,9 @@ internal static class SymbolExtensions
     {
         // Byte values are written as hex, and arrays as byte[], as the byte layout domain expects
         // バイト値は16進、配列は byte[] として出力する（バイトレイアウトの用途に合わせる）
-        if (constant.Kind == TypedConstantKind.Primitive)
+        if ((constant.Kind == TypedConstantKind.Primitive) && (constant.Value is byte b))
         {
-            if (constant.Value is byte b)
-            {
-                return $"(byte)0x{b:X2}";
-            }
-
-            if (constant.Value is sbyte sb)
-            {
-                return $"(sbyte){sb}";
-            }
+            return $"(byte)0x{b:X2}";
         }
 
         if ((constant.Kind == TypedConstantKind.Array) && !constant.Values.IsDefault)

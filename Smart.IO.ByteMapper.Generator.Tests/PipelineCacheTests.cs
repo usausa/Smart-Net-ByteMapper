@@ -66,6 +66,29 @@ public sealed class PipelineCacheTests
     }
 
     [Fact]
+    public void EditAboveKeepsCodeCached()
+    {
+        // Arrange & Act
+        var result = GeneratorTestHelper.RunIncrementalEdit(Source, "\n" + Source);
+
+        // Assert
+        Assert.NotEmpty(result.OutputReasons);
+        Assert.DoesNotContain(result.OutputReasons, static x => x.IsChanged());
+    }
+
+    [Fact]
+    public void EditAboveDiagnosticKeepsCodeCached()
+    {
+        // Arrange & Act
+        var source = Source.Replace("[MapText(4, 32)]", "[MapText(2, 32)]", StringComparison.Ordinal);
+        var result = GeneratorTestHelper.RunIncrementalEdit(source, "\n" + source);
+
+        // Assert
+        Assert.Single(result.OutputReasons, static x => x.IsChanged());
+        Assert.Same(result.FirstResult.Results.Single().GeneratedSources.Single().SourceText, result.SecondResult.Results.Single().GeneratedSources.Single().SourceText);
+    }
+
+    [Fact]
     public void TargetEditRebuildsModel()
     {
         // Arrange & Act

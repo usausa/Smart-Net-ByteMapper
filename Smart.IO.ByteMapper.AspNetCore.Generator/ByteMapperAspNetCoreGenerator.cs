@@ -26,6 +26,7 @@ public sealed class ByteMapperAspNetCoreGenerator : IIncrementalGenerator
         context.ReportDiagnostics(collected
             .SelectMany(static (results, _) => results.SelectDiagnostics()
                 .Concat(FindHintNameCollisions(results).Values.Select(static x => new DiagnosticInfo(Diagnostics.HintNameCollision, null, TrimGlobal(x.Item.ClassFullName), TrimGlobal(x.Other.ClassFullName))))
+                .Concat(SelectDuplicates(SelectEndPoints(results)))
                 .Distinct()));
 
         var endPoints = collected.SelectMany(static (results, _) => SelectEndPoints(results));
@@ -57,6 +58,21 @@ public sealed class ByteMapperAspNetCoreGenerator : IIncrementalGenerator
     private static IReadOnlyDictionary<string, (EndPointModel Item, EndPointModel Other)> FindHintNameCollisions(ImmutableArray<Result<EndPointCollection>> results) =>
         HintNameBuilder.FindCollisions(results.SelectValue().SelectMany(static x => x.EndPoints), static x => x.HintName);
 
+    private static IEnumerable<IGrouping<(string Entity, string? Profile), EndPointModel>> GroupByEntity(IEnumerable<EndPointModel> endPoints) =>
+        endPoints.GroupBy(static x => (x.EntityTypeFqn, x.ProfileTypeFqn));
+
+    private static IEnumerable<DiagnosticInfo> SelectDuplicates(IEnumerable<EndPointModel> endPoints)
+    {
+        foreach (var group in GroupByEntity(endPoints))
+        {
+            var first = group.First();
+            foreach (var ep in group.Skip(1))
+            {
+                yield return new DiagnosticInfo(Diagnostics.DuplicateBinding, null, TrimGlobal(ep.ClassFullName), TrimGlobal(first.ClassFullName), TrimGlobal(ep.EntityTypeFqn));
+            }
+        }
+    }
+
     private static string TrimGlobal(string name) =>
         name.StartsWith("global::", StringComparison.Ordinal) ? name.Substring("global::".Length) : name;
 
@@ -77,7 +93,7 @@ public sealed class ByteMapperAspNetCoreGenerator : IIncrementalGenerator
         }
 
         using var builder = new SourceBuilder();
-        ByteMapperAspNetCoreSourceBuilder.BuildBootstrap(builder, endPoints);
+        ByteMapperAspNetCoreSourceBuilder.BuildBootstrap(builder, [.. GroupByEntity(endPoints).Select(static x => x.First())]);
         spc.AddSource("__ByteMapperAspNetCoreBootstrap.g.cs", builder);
     }
 }

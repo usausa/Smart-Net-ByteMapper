@@ -50,8 +50,7 @@ public class ByteMapperSourceBuilderTests
             bufferParam,
             targetParam,
             new EquatableArray<MemberMappingModel>(members),
-            new EquatableArray<TypeMappingModel>(typeMappings ?? []),
-            new EquatableArray<DiagnosticInfo>([]));
+            new EquatableArray<TypeMappingModel>(typeMappings ?? []));
 
     private static string Build(params MapperMethodModel[] methods)
     {

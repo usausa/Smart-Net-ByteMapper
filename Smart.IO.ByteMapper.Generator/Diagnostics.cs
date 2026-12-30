@@ -26,6 +26,15 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
+    public static DiagnosticDescriptor InvalidContainingType { get; } = new(
+        id: "SBM0003",
+        title: "Containing type must be partial",
+        messageFormat: "[ByteReader]/[ByteWriter] method must be in types that are all partial and not file-local. type=[{0}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
     // Type (01xx)
 
     public static DiagnosticDescriptor TargetNotInstantiatable { get; } = new(
@@ -87,7 +96,7 @@ internal static class Diagnostics
     public static DiagnosticDescriptor UnsupportedBinaryType { get; } = new(
         id: "SBM0203",
         title: "Unsupported member type",
-        messageFormat: "Member type is not supported by the mapping attribute. method=[{0}], property=[{1}]",
+        messageFormat: "Member type, or the type argument of the mapping attribute, is not supported by the attribute. method=[{0}], property=[{1}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,

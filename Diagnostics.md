@@ -6,6 +6,7 @@
 |---|---|---|---|
 | SBM0001 | ❌ Error | `[ByteReader]` / `[ByteWriter]` method is not `static partial`, or has an implementation written | Declare the method as `static partial` without an implementation |
 | SBM0002 | ❌ Error | `[ByteReader]` / `[ByteWriter]` method signature is not supported (including a struct target received by value and a nullable target) | Use one of the supported reader/writer signatures (receive a struct target by `ref`) |
+| SBM0003 | ❌ Error | Type containing the `[ByteReader]` / `[ByteWriter]` method, or a type around it, is not `partial`, or is file-local | Declare all of them as `partial`, and do not declare them `file` |
 
 ## Type
 
@@ -22,7 +23,7 @@
 |---|---|---|---|
 | SBM0201 | ❌ Error | Property declared in the profile is not found in the target type | Correct the property name, or add the property to the target type |
 | SBM0202 | ❌ Error | Property cannot be assigned by the reader or read by the writer (static, inaccessible, init-only, required, obsolete as an error, or without the accessor) | Make the property an instance property with an accessible setter (reader) or getter (writer) |
-| SBM0203 | ❌ Error | Member type is not supported by the mapping attribute | Use a member type supported by the attribute, or another mapping attribute |
+| SBM0203 | ❌ Error | Member type, or the type argument of the mapping attribute, is not supported by the attribute | Use a type supported by the attribute, or another mapping attribute |
 | SBM0204 | ❌ Error | Converter does not satisfy the converter contract, or its `Read` / `Write` type does not fit the property | Implement the converter contract, or use a converter for the property type |
 | SBM0205 | ⚠️ Warning | Property-level mapping attributes are ignored under `[MapProfile]` | Use the `[Map...Member]` attributes instead |
 | SBM0206 | ⚠️ Warning | Member-mapping attributes are ignored because the type uses `[Map]` | Switch the type to `[MapProfile]`, or remove the member-mapping attributes |
@@ -50,6 +51,8 @@
 | SBM1001 | ❌ Error | `[ByteMapperEndpoint]` class is not `partial`, is nested in a type that is not `partial` or is generic, is `private` / `protected` nested, or is generic or file-local | Declare the class (and its containing types) `partial`, and make a nested class `internal` or `public` |
 | SBM1002 | ❌ Error | `[ByteWriter]` has no matching `[ByteReader]` of the form `void Read(ReadOnlySpan<byte>, T)` for the same entity and profile | Add the matching `[ByteReader]` that reads into an existing instance |
 | SBM1003 | ❌ Error | `[ByteReader]` has no matching `[ByteWriter]` for the same entity and profile | Add the matching `[ByteWriter]` |
-| SBM1004 | ❌ Error | The binding cannot create the entity: it needs a non-abstract class with a parameterless constructor the endpoint class can call (`[SetsRequiredMembers]` when the type has required members), or a struct without required members | Add such a constructor |
+| SBM1004 | ❌ Error | The binding cannot create the entity: it needs a non-abstract class with a parameterless constructor the endpoint class can call (`[SetsRequiredMembers]` when the type has required members); structs are not supported | Add such a constructor, or change the struct to a class |
 | SBM1005 | ❌ Error | Entity has no `[Map]` or `[MapProfile]` declaring a positive size | Declare a positive size with `[Map]` or `[MapProfile]` |
 | SBM1006 | ❌ Error | Endpoint class name differs only in case from another class, so the generated file names collide; only the first class (in ordinal order) gets its bindings | Rename one of the classes |
+| SBM1007 | ❌ Error | Two `[ByteMapperEndpoint]` classes have mappers for the same entity and profile; only the first one is registered | Leave one of them, or separate them with a profile |
+| SBM1008 | ❌ Error | Entity or profile type is `private` / `protected` nested or file-local, so the registration cannot refer to it | Make the type `internal` or `public` |

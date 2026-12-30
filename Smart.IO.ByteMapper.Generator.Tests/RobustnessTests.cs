@@ -1,5 +1,6 @@
 namespace Smart.IO.ByteMapper.Generator.Tests;
 
+using System.Globalization;
 using System.Reflection;
 
 using Microsoft.CodeAnalysis;
@@ -97,6 +98,97 @@ public class RobustnessTests
         Assert.Empty(GeneratorTestHelper.GetProblemIds(source));
         Assert.Contains("target.Code = ", text, StringComparison.Ordinal);
         Assert.Contains("source.Code);", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("public override int Id { get; set; }")]
+    [InlineData("public override int Id { get => base.Id; }")]
+    [InlineData("public override int Id { set => base.Id = value; }")]
+    public void OverriddenPropertyInheritsAttribute(string property)
+    {
+        var source = $$"""
+            using System;
+            using Smart.IO.ByteMapper;
+
+            public abstract class RecordBase
+            {
+                [MapBinary<int>(0)]
+                public virtual int Id { get; set; }
+            }
+
+            [Map(4)]
+            public sealed class Record : RecordBase
+            {
+                {{property}}
+            }
+
+            public static partial class Mappers
+            {
+                [ByteReader]
+                public static partial void Read(ReadOnlySpan<byte> buffer, Record target);
+
+                [ByteWriter]
+                public static partial void Write(Span<byte> buffer, Record source);
+            }
+            """;
+
+        var text = GeneratorTestHelper.GetGeneratedText(source);
+
+        Assert.Empty(GeneratorTestHelper.GetProblemIds(source));
+        Assert.Contains("target.Id = ", text, StringComparison.Ordinal);
+        Assert.Contains("source.Id", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("sbyte")]
+    [InlineData("int")]
+    public void NegativeArgumentDoesNotDependOnCulture(string type)
+    {
+        var source = $$"""
+            using System;
+            using Smart.IO.ByteMapper;
+
+            public sealed class OffsetConverter
+            {
+                public const int Size = 1;
+
+                public OffsetConverter(int length, {{type}} offset)
+                {
+                }
+
+                public int Read(ReadOnlySpan<byte> buffer) => 0;
+
+                public void Write(Span<byte> buffer, int value) { }
+            }
+
+            public sealed class MapOffsetAttribute : ByteMapperPropertyAttribute<OffsetConverter>
+            {
+                public MapOffsetAttribute(int offset, int length, {{type}} value)
+                    : base(offset)
+                {
+                }
+            }
+
+            [Map(4)]
+            public sealed class Record { [MapOffset(0, 1, -1)] public int Id { get; set; } }
+
+            public static partial class Mappers
+            {
+                [ByteReader]
+                public static partial void Read(ReadOnlySpan<byte> buffer, Record target);
+            }
+            """;
+
+        var culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("sv-SE");
+        try
+        {
+            Assert.Empty(GeneratorTestHelper.GetProblemIds(source));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     [Fact]

@@ -17,8 +17,6 @@ internal sealed record MapperMethodModel(
     string TargetParamName,
     EquatableArray<MemberMappingModel> Members,
     EquatableArray<TypeMappingModel> TypeMappings,
-    // Diagnostics
-    EquatableArray<DiagnosticInfo> Diagnostics,
     bool IsFallback = false,
     string TypeName = "",
     bool HasMethodImpl = false);

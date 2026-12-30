@@ -43,7 +43,6 @@ public sealed class ByteMapperGenerator : IIncrementalGenerator
 
     private static IEnumerable<DiagnosticInfo> SelectDiagnostics(ImmutableArray<Result<MapperMethodModel>> results) =>
         results.SelectDiagnostics()
-            .Concat(results.SelectValue().SelectMany(static x => x.Diagnostics))
             .Concat(FindHintNameCollisions(results).Values.Select(static x => new DiagnosticInfo(Diagnostics.HintNameCollision, null, x.Item.TypeName, x.Other.TypeName)))
             .Distinct();
 

@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-using Smart;
 using Smart.IO.ByteMapper.AotTest.Mappers;
 using Smart.IO.ByteMapper.AotTest.Models;
+using Smart.IO.ByteMapper.AspNetCore;
 using Smart.IO.ByteMapper.AspNetCore.Filters;
 using Smart.IO.ByteMapper.Converters;
 

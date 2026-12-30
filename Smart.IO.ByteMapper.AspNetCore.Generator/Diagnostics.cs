@@ -38,7 +38,7 @@ internal static class Diagnostics
     public static DiagnosticDescriptor EntityNotCreatable { get; } = new(
         id: "SBM1004",
         title: "Entity cannot be created",
-        messageFormat: "The binding cannot create the entity (it needs a parameterless constructor the endpoint class can call, [SetsRequiredMembers] for required members, and a non-abstract class or a struct). reader=[{0}], entity=[{1}]",
+        messageFormat: "The binding cannot create the entity (it needs to be a non-abstract class with a parameterless constructor the endpoint class can call, and [SetsRequiredMembers] for required members; structs are not supported). method=[{0}], entity=[{1}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -57,6 +57,24 @@ internal static class Diagnostics
         id: "SBM1006",
         title: "Endpoint class name differs only in case",
         messageFormat: "Endpoint class name differs only in case from another class, and its binding is not generated. class=[{0}], other=[{1}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
+    public static DiagnosticDescriptor DuplicateBinding { get; } = new(
+        id: "SBM1007",
+        title: "Entity is registered more than once",
+        messageFormat: "Another endpoint class registers the same entity and profile, and this one is not registered. class=[{0}], other=[{1}], entity=[{2}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
+    public static DiagnosticDescriptor EntityNotReferable { get; } = new(
+        id: "SBM1008",
+        title: "Entity or profile is not accessible",
+        messageFormat: "Entity and profile types must be accessible within the assembly (not private or protected, and not file-local). reader=[{0}], entity=[{1}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,

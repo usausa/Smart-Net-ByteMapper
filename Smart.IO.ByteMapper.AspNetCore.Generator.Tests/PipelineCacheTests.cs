@@ -73,6 +73,17 @@ public sealed class PipelineCacheTests
     }
 
     [Fact]
+    public void EditAboveKeepsCodeCached()
+    {
+        // Arrange & Act
+        var result = AspNetCoreGeneratorTestHelper.RunIncrementalEdit(Source, "\n" + Source);
+
+        // Assert
+        Assert.NotEmpty(result.OutputReasons);
+        Assert.DoesNotContain(result.OutputReasons, static x => x.IsChanged());
+    }
+
+    [Fact]
     public void TargetEditRebuildsModel()
     {
         // Arrange & Act

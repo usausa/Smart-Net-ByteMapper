@@ -23,7 +23,7 @@ using Smart.IO.ByteMapper.Converters;
 // オプション既定値を解決する。
 
 // MapBinary<T>
-[ConverterSupportedTypes(typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double), typeof(decimal))]
+[ConverterSupportedTypes(typeof(byte), typeof(sbyte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double), typeof(decimal))]
 public abstract class MapBinaryAttributeBase<T> : ByteMapperPropertyAttribute<BinaryConverter<T>>
     where T : unmanaged
 {

@@ -54,6 +54,15 @@ internal static class ByteMapperAspNetCoreModelBuilder
         var readers = new Dictionary<(string Entity, string Profile), (string Name, ITypeSymbol Entity, ITypeSymbol? Profile, Location? Location)>();
         var inPlaceReaders = new HashSet<(string Entity, string Profile)>();
         var writers = new Dictionary<(string Entity, string Profile), (string Name, ITypeSymbol Entity, ITypeSymbol? Profile, bool ReturnsArray, Location? Location)>();
+        var structs = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+
+        void ReportStruct(IMethodSymbol method, ITypeSymbol entityType)
+        {
+            if (structs.Add(entityType))
+            {
+                diagnostics.Add(new DiagnosticInfo(Diagnostics.EntityNotCreatable, method.Locations.FirstOrDefault(), method.Name, entityType.ToDisplayString()));
+            }
+        }
 
         foreach (var member in classSymbol.GetMembers())
         {
@@ -88,7 +97,11 @@ internal static class ByteMapperAspNetCoreModelBuilder
                     inPlace = method.ReturnsVoid && (method.Parameters[1].RefKind == RefKind.None);
                 }
 
-                if (entityType is not null)
+                if (entityType is { IsValueType: true })
+                {
+                    ReportStruct(method, entityType);
+                }
+                else if (entityType is not null)
                 {
                     var key = (entityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), profileType?.ToDisplayString() ?? "default");
                     if (!readers.ContainsKey(key) || (inPlace && !inPlaceReaders.Contains(key)))
@@ -130,7 +143,11 @@ internal static class ByteMapperAspNetCoreModelBuilder
                     returnsArray = true;
                 }
 
-                if (entityType is not null)
+                if (entityType is { IsValueType: true })
+                {
+                    ReportStruct(method, entityType);
+                }
+                else if (entityType is not null)
                 {
                     var key = (entityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), profileType?.ToDisplayString() ?? "default");
                     if (!writers.ContainsKey(key))
@@ -144,7 +161,6 @@ internal static class ByteMapperAspNetCoreModelBuilder
         var ns = classSymbol.ContainingNamespace.IsGlobalNamespace
             ? string.Empty
             : classSymbol.ContainingNamespace.ToDisplayString();
-        var rootNs = DetermineRootNamespace(classSymbol);
 
         // Pair readers with the writer of the same (entity, profile) key. / 同一 (entity, profile) キーの reader/writer をペアリングする
         var pairs = new List<(string ReaderName, string WriterName, bool WriterReturnsArray, ITypeSymbol Entity, ITypeSymbol? Profile, int Size)>();
@@ -180,6 +196,13 @@ internal static class ByteMapperAspNetCoreModelBuilder
             }
 
             var (readerMethodName, entityType, profileType, readerLocation) = readerKvp.Value;
+
+            if (!entityType.CanBeNamedWithin(compilation.Assembly, compilation) ||
+                ((profileType is not null) && !profileType.CanBeNamedWithin(compilation.Assembly, compilation)))
+            {
+                diagnostics.Add(new DiagnosticInfo(Diagnostics.EntityNotReferable, readerLocation, readerMethodName, entityType.ToDisplayString()));
+                continue;
+            }
 
             if (!IsCreatable(context.SemanticModel, context.TargetNode.SpanStart, entityType))
             {
@@ -249,11 +272,11 @@ internal static class ByteMapperAspNetCoreModelBuilder
                 writerName,
                 writerReturnsArray,
                 entityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                entityType.ToDisplayString(SymbolDisplayFormats.FullyQualifiedNullable),
                 !entityType.ContainsType(static x => x.DeclaredAccessibility is not (Accessibility.Public or Accessibility.NotApplicable)),
                 profileFqn,
                 size,
                 generateArray,
-                rootNs,
                 nameSuffix));
         }
 
@@ -265,17 +288,7 @@ internal static class ByteMapperAspNetCoreModelBuilder
 
     private static bool IsCreatable(SemanticModel semanticModel, int position, ITypeSymbol type)
     {
-        if (type is not INamedTypeSymbol named)
-        {
-            return false;
-        }
-
-        if (named.IsValueType)
-        {
-            return !named.HasRequiredMembers();
-        }
-
-        return (named.TypeKind == TypeKind.Class) && !named.IsAbstract &&
+        return (type is INamedTypeSymbol { TypeKind: TypeKind.Class } named) && !named.IsAbstract &&
                named.InstanceConstructors.Any(c => (c.Parameters.Length == 0) && semanticModel.IsAccessible(position, c) &&
                    !(c.IsObsolete(out var isError) && isError) &&
                    (!named.HasRequiredMembers() || c.HasAttribute(SetsRequiredMembersAttributeName)));
@@ -301,22 +314,5 @@ internal static class ByteMapperAspNetCoreModelBuilder
             builder.Append(Char.IsLetterOrDigit(c) ? c : '_');
         }
         return builder.ToString();
-    }
-
-    private static string DetermineRootNamespace(INamedTypeSymbol symbol)
-    {
-        var ns = symbol.ContainingNamespace;
-        if (ns.IsGlobalNamespace)
-        {
-            return string.Empty;
-        }
-
-        var root = ns;
-        while (!root.ContainingNamespace.IsGlobalNamespace)
-        {
-            root = root.ContainingNamespace;
-        }
-
-        return root.Name;
     }
 }
