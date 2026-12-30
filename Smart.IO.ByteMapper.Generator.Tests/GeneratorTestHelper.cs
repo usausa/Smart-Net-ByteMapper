@@ -23,6 +23,9 @@ internal static class GeneratorTestHelper
 
     public static string GetGeneratedText(string source) => Runner.Run(source).AllGeneratedText;
 
+    public static IReadOnlyList<string> GetProblemIdsWithoutImplementationOutput(string source) =>
+        [.. Runner.WithDisabledOutputs(IncrementalGeneratorOutputKind.Implementation).GetProblems(source).Select(static x => x.Id)];
+
     public static IncrementalRunResult RunIncremental(string source, string addedSource) =>
         Runner.WithTracking().RunIncremental(source, addedSource);
 }

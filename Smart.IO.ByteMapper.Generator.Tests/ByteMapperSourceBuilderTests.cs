@@ -55,7 +55,7 @@ public class ByteMapperSourceBuilderTests
 
     private static string Build(params MapperMethodModel[] methods)
     {
-        var builder = new SourceBuilder();
+        using var builder = new SourceBuilder();
         ByteMapperSourceBuilder.Build(builder, methods);
         return builder.ToString();
     }

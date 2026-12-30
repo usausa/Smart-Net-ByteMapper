@@ -1,6 +1,5 @@
 namespace Smart.IO.ByteMapper.Generator;
 
-using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -34,33 +33,19 @@ public sealed class ByteMapperGenerator : IIncrementalGenerator
         var methods = readers.Combine(writers)
             .Select(static (t, _) => t.Left.AddRange(t.Right));
 
-        var readerTrees = context.ForAttributeWithMetadataNameSyntaxTrees(
-            ByteMapperModelBuilder.ByteReaderAttributeName,
-            static (s, _) => s is MethodDeclarationSyntax);
-        var writerTrees = context.ForAttributeWithMetadataNameSyntaxTrees(
-            ByteMapperModelBuilder.ByteWriterAttributeName,
-            static (s, _) => s is MethodDeclarationSyntax);
-        var trees = readerTrees.Combine(writerTrees)
-            .Select(static (t, _) => t.Left.AddRange(t.Right));
-
-        context.RegisterSourceOutput(
-            methods.Combine(trees),
-            static (spc, items) => ReportDiagnostics(spc, items.Left, items.Right));
+        context.ReportDiagnostics(methods.SelectMany(static (results, _) => SelectDiagnostics(results)));
 
         var groups = methods.SelectMany(static (results, _) => SelectClasses(results));
-        context.RegisterImplementationSourceOutput(
+        context.RegisterSourceOutput(
             groups,
             static (spc, group) => Execute(spc, group));
     }
 
-    private static void ReportDiagnostics(SourceProductionContext context, ImmutableArray<Result<MapperMethodModel>> results, ImmutableArray<SyntaxTree> trees)
-    {
-        var diagnostics = results.SelectError()
+    private static IEnumerable<DiagnosticInfo> SelectDiagnostics(ImmutableArray<Result<MapperMethodModel>> results) =>
+        results.SelectDiagnostics()
             .Concat(results.SelectValue().SelectMany(static x => x.Diagnostics))
-            .Concat(FindHintNameCollisions(results).Values)
+            .Concat(FindHintNameCollisions(results).Values.Select(static x => new DiagnosticInfo(Diagnostics.HintNameCollision, null, x.Item.TypeName, x.Other.TypeName)))
             .Distinct();
-        context.ReportDiagnostics(diagnostics, trees);
-    }
 
     private static ImmutableArray<ClassModel> SelectClasses(ImmutableArray<Result<MapperMethodModel>> results)
     {
@@ -72,30 +57,14 @@ public sealed class ByteMapperGenerator : IIncrementalGenerator
             .ToImmutableArray();
     }
 
-    private static Dictionary<string, DiagnosticInfo> FindHintNameCollisions(ImmutableArray<Result<MapperMethodModel>> results)
-    {
-        var collisions = new Dictionary<string, DiagnosticInfo>(StringComparer.Ordinal);
-        var firsts = new Dictionary<string, MapperMethodModel>(StringComparer.OrdinalIgnoreCase);
-        foreach (var method in results.SelectValue().OrderBy(static x => x.HintName, StringComparer.Ordinal))
-        {
-            if (!firsts.TryGetValue(method.HintName, out var first))
-            {
-                firsts.Add(method.HintName, method);
-            }
-            else if ((first.HintName != method.HintName) && !collisions.ContainsKey(method.HintName))
-            {
-                collisions.Add(method.HintName, new DiagnosticInfo(Diagnostics.HintNameCollision, (Location?)null, method.TypeName, first.TypeName));
-            }
-        }
-
-        return collisions;
-    }
+    private static IReadOnlyDictionary<string, (MapperMethodModel Item, MapperMethodModel Other)> FindHintNameCollisions(ImmutableArray<Result<MapperMethodModel>> results) =>
+        HintNameBuilder.FindCollisions(results.SelectValue(), static x => x.HintName);
 
     private static void Execute(SourceProductionContext context, ClassModel group)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
 
-        var builder = new SourceBuilder();
+        using var builder = new SourceBuilder();
         ByteMapperSourceBuilder.Build(builder, group.Methods.ToList());
 
         context.AddSource(group.HintName, builder);

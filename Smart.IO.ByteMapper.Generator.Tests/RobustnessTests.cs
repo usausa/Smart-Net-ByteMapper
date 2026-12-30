@@ -609,4 +609,19 @@ public class RobustnessTests
 
         Assert.Equal(expected, GeneratorTestHelper.GetProblemIds(source));
     }
+
+    // ------------------------------------------------------------
+    // Output
+    // ------------------------------------------------------------
+
+    [Fact]
+    public void UserCodeCompilesWithoutImplementationOutput()
+    {
+        const string source = """
+            using System;
+            using Smart.IO.ByteMapper;
+            """ + ValidMapper;
+
+        Assert.Empty(GeneratorTestHelper.GetProblemIdsWithoutImplementationOutput(source));
+    }
 }

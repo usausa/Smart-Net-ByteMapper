@@ -36,14 +36,14 @@ public class ByteMapperAspNetCoreSourceBuilderTests
 
     private static string BuildBinding(EndPointModel ep)
     {
-        var builder = new SourceBuilder();
+        using var builder = new SourceBuilder();
         ByteMapperAspNetCoreSourceBuilder.BuildBinding(builder, ep);
         return builder.ToString();
     }
 
     private static string BuildBootstrap(params EndPointModel[] endPoints)
     {
-        var builder = new SourceBuilder();
+        using var builder = new SourceBuilder();
         ByteMapperAspNetCoreSourceBuilder.BuildBootstrap(builder, endPoints);
         return builder.ToString();
     }

@@ -22,27 +22,21 @@ public sealed class ByteMapperAspNetCoreGenerator : IIncrementalGenerator
                 static (s, _) => s is ClassDeclarationSyntax,
                 static (ctx, _) => ByteMapperAspNetCoreModelBuilder.ParseEndPoints(ctx));
 
-        var trees = context.ForAttributeWithMetadataNameSyntaxTrees(
-            ByteMapperAspNetCoreModelBuilder.ByteMapperEndpointAttributeName,
-            static (s, _) => s is ClassDeclarationSyntax);
-
-        // 診断はライブ表示のため RegisterSourceOutput 側へ分離する
         var collected = parsed.Collect();
-        context.RegisterSourceOutput(
-            collected.Combine(trees),
-            static (spc, results) => spc.ReportDiagnostics(
-                results.Left.SelectError().Concat(FindHintNameCollisions(results.Left).Values).Distinct(),
-                results.Right));
+        context.ReportDiagnostics(collected
+            .SelectMany(static (results, _) => results.SelectDiagnostics()
+                .Concat(FindHintNameCollisions(results).Values.Select(static x => new DiagnosticInfo(Diagnostics.HintNameCollision, null, TrimGlobal(x.Item.ClassFullName), TrimGlobal(x.Other.ClassFullName))))
+                .Distinct()));
 
         var endPoints = collected.SelectMany(static (results, _) => SelectEndPoints(results));
 
         // 生成は per-endPoint（1 endPoint = 1 ファイル）
-        context.RegisterImplementationSourceOutput(
+        context.RegisterSourceOutput(
             endPoints,
             static (spc, ep) => Execute(spc, ep));
 
         // ブートストラップは全 endPoint の集約なので Collect のまま単一出力
-        context.RegisterImplementationSourceOutput(
+        context.RegisterSourceOutput(
             endPoints.Collect(),
             static (spc, items) => ExecuteBootstrap(spc, items));
     }
@@ -60,31 +54,15 @@ public sealed class ByteMapperAspNetCoreGenerator : IIncrementalGenerator
         }
     }
 
-    private static Dictionary<string, DiagnosticInfo> FindHintNameCollisions(ImmutableArray<Result<EndPointCollection>> results)
-    {
-        var collisions = new Dictionary<string, DiagnosticInfo>(StringComparer.Ordinal);
-        var firsts = new Dictionary<string, EndPointModel>(StringComparer.OrdinalIgnoreCase);
-        foreach (var ep in results.SelectValue().SelectMany(static x => x.EndPoints).OrderBy(static x => x.HintName, StringComparer.Ordinal))
-        {
-            if (!firsts.TryGetValue(ep.HintName, out var first))
-            {
-                firsts.Add(ep.HintName, ep);
-            }
-            else if ((first.HintName != ep.HintName) && !collisions.ContainsKey(ep.HintName))
-            {
-                collisions.Add(ep.HintName, new DiagnosticInfo(Diagnostics.HintNameCollision, (Location?)null, TrimGlobal(ep.ClassFullName), TrimGlobal(first.ClassFullName)));
-            }
-        }
-
-        return collisions;
-    }
+    private static IReadOnlyDictionary<string, (EndPointModel Item, EndPointModel Other)> FindHintNameCollisions(ImmutableArray<Result<EndPointCollection>> results) =>
+        HintNameBuilder.FindCollisions(results.SelectValue().SelectMany(static x => x.EndPoints), static x => x.HintName);
 
     private static string TrimGlobal(string name) =>
         name.StartsWith("global::", StringComparison.Ordinal) ? name.Substring("global::".Length) : name;
 
     private static void Execute(SourceProductionContext spc, EndPointModel ep)
     {
-        var builder = new SourceBuilder();
+        using var builder = new SourceBuilder();
         ByteMapperAspNetCoreSourceBuilder.BuildBinding(builder, ep);
         spc.AddSource(ep.HintName, builder);
     }
@@ -98,7 +76,7 @@ public sealed class ByteMapperAspNetCoreGenerator : IIncrementalGenerator
             return;
         }
 
-        var builder = new SourceBuilder();
+        using var builder = new SourceBuilder();
         ByteMapperAspNetCoreSourceBuilder.BuildBootstrap(builder, endPoints);
         spc.AddSource("__ByteMapperAspNetCoreBootstrap.g.cs", builder);
     }

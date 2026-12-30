@@ -93,11 +93,11 @@ internal static class ByteMapperModelBuilder
             if (targetType is INamedTypeSymbol namedTarget)
             {
                 var hasDefaultCtor = namedTarget.IsValueType
-                    ? !HasRequiredMembers(namedTarget)
+                    ? !namedTarget.HasRequiredMembers()
                     : !namedTarget.IsAbstract &&
                       namedTarget.InstanceConstructors.Any(c => (c.Parameters.Length == 0) &&
                         context.SemanticModel.IsAccessible(syntax.SpanStart, c) && !IsObsoleteError(c) &&
-                        (!HasRequiredMembers(namedTarget) || c.HasAttribute(SetsRequiredMembersAttributeName)));
+                        (!namedTarget.HasRequiredMembers() || c.HasAttribute(SetsRequiredMembersAttributeName)));
                 if (!hasDefaultCtor)
                 {
                     return Fallback(new DiagnosticInfo(Diagnostics.TargetNotInstantiatable, syntax.Identifier.GetLocation(), symbol.Name));
@@ -276,19 +276,6 @@ internal static class ByteMapperModelBuilder
 
     private static bool IsObsoleteError(ISymbol symbol) =>
         symbol.IsObsolete(out var isError) && isError;
-
-    private static bool HasRequiredMembers(INamedTypeSymbol type)
-    {
-        for (var current = type; current is not null; current = current.BaseType)
-        {
-            if (current.GetMembers().Any(static x => x is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     private static bool IsNonNullTarget(ITypeSymbol type) =>
         type.NullableAnnotation != NullableAnnotation.Annotated;
@@ -895,7 +882,7 @@ internal static class ByteMapperModelBuilder
     {
         public bool CanMap(IPropertySymbol property)
         {
-            if (property.IsStatic || !SemanticModel.IsAccessible(Position, property) || IsObsoleteError(property))
+            if (property.IsStatic || !SemanticModel.IsAccessible(Position, property))
             {
                 return false;
             }

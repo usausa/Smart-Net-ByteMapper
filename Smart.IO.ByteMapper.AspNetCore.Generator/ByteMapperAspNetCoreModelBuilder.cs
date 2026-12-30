@@ -31,7 +31,8 @@ internal static class ByteMapperAspNetCoreModelBuilder
             return Results.Success(EndPointCollection.Empty);
         }
 
-        if (!IsExtendable(classSymbol))
+        var compilation = context.SemanticModel.Compilation;
+        if (!context.CanAddPartialDeclaration() || classSymbol.IsGenericType || !classSymbol.CanBeNamedWithin(compilation.Assembly, compilation))
         {
             return Results.Error<EndPointCollection>(new DiagnosticInfo(Diagnostics.InvalidEndpointClass, classSymbol.Locations.FirstOrDefault(), classSymbol.ToDisplayString()));
         }
@@ -248,7 +249,7 @@ internal static class ByteMapperAspNetCoreModelBuilder
                 writerName,
                 writerReturnsArray,
                 entityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-                IsPublic(entityType),
+                !entityType.ContainsType(static x => x.DeclaredAccessibility is not (Accessibility.Public or Accessibility.NotApplicable)),
                 profileFqn,
                 size,
                 generateArray,
@@ -262,39 +263,6 @@ internal static class ByteMapperAspNetCoreModelBuilder
             : new Result<EndPointCollection>(collection, new EquatableArray<DiagnosticInfo>(diagnostics));
     }
 
-    private static bool IsExtendable(INamedTypeSymbol classSymbol)
-    {
-        if (classSymbol.IsFileLocal)
-        {
-            return false;
-        }
-
-        for (var current = classSymbol; current is not null; current = current.ContainingType)
-        {
-            if (current.IsGenericType || !IsPartial(current) ||
-                (current.DeclaredAccessibility is Accessibility.Private or Accessibility.Protected or Accessibility.ProtectedAndInternal))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool IsPartial(INamedTypeSymbol type)
-    {
-        foreach (var reference in type.DeclaringSyntaxReferences)
-        {
-            if ((reference.GetSyntax() is Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax declaration) &&
-                declaration.Modifiers.Any(static x => x.Text == "partial"))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private static bool IsCreatable(SemanticModel semanticModel, int position, ITypeSymbol type)
     {
         if (type is not INamedTypeSymbol named)
@@ -304,26 +272,13 @@ internal static class ByteMapperAspNetCoreModelBuilder
 
         if (named.IsValueType)
         {
-            return !HasRequiredMembers(named);
+            return !named.HasRequiredMembers();
         }
 
         return (named.TypeKind == TypeKind.Class) && !named.IsAbstract &&
                named.InstanceConstructors.Any(c => (c.Parameters.Length == 0) && semanticModel.IsAccessible(position, c) &&
                    !(c.IsObsolete(out var isError) && isError) &&
-                   (!HasRequiredMembers(named) || c.HasAttribute(SetsRequiredMembersAttributeName)));
-    }
-
-    private static bool HasRequiredMembers(INamedTypeSymbol type)
-    {
-        for (var current = type; current is not null; current = current.BaseType)
-        {
-            if (current.GetMembers().Any(static x => x is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }))
-            {
-                return true;
-            }
-        }
-
-        return false;
+                   (!named.HasRequiredMembers() || c.HasAttribute(SetsRequiredMembersAttributeName)));
     }
 
     private static bool HasCollidingNames(IEnumerable<ITypeSymbol> types) =>
@@ -346,18 +301,6 @@ internal static class ByteMapperAspNetCoreModelBuilder
             builder.Append(Char.IsLetterOrDigit(c) ? c : '_');
         }
         return builder.ToString();
-    }
-
-    private static bool IsPublic(ITypeSymbol type)
-    {
-        for (var current = type; current is not null; current = current.ContainingType)
-        {
-            if (current.DeclaredAccessibility != Accessibility.Public)
-            {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static string DetermineRootNamespace(INamedTypeSymbol symbol)

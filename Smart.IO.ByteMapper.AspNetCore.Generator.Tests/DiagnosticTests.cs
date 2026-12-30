@@ -38,6 +38,7 @@ public class DiagnosticTests
     [InlineData("public static partial class Outer", "private static partial class SampleDataMappers")]
     [InlineData("public partial class Outer<T>", "public static partial class SampleDataMappers")]
     [InlineData("public static partial class Outer", "public static class SampleDataMappers")]
+    [InlineData("file static partial class Outer", "public static partial class SampleDataMappers")]
     public void Sbm1001InvalidEndpointClassEmitsDiagnostic(string outer, string inner)
     {
         var diagnostics = AspNetCoreGeneratorTestHelper.GetDiagnostics(Entity +
@@ -318,6 +319,37 @@ public class DiagnosticTests
     }
 
     [Fact]
+    public void InternalTypeArgumentGetsInternalFactory()
+    {
+        var source = Entity +
+            """
+
+            internal sealed class Hidden
+            {
+            }
+
+            [Map(4)]
+            public sealed class Record<T>
+            {
+                [MapText(0, 4)]
+                public string Code { get; set; } = default!;
+            }
+
+            [ByteMapperEndpoint]
+            public static partial class RecordMappers
+            {
+                [ByteReader]
+                internal static partial void Read(ReadOnlySpan<byte> source, Record<Hidden> target);
+
+                [ByteWriter]
+                internal static partial void Write(Span<byte> destination, Record<Hidden> source);
+            }
+            """;
+
+        Assert.Empty(AspNetCoreGeneratorTestHelper.GetProblemIds(source));
+    }
+
+    [Fact]
     public void NestedEndpointClassRepeatsContainingTypes()
     {
         var source = Entity +
@@ -339,6 +371,35 @@ public class DiagnosticTests
 
         Assert.Empty(AspNetCoreGeneratorTestHelper.GetProblemIds(source));
         Assert.Contains(AspNetCoreGeneratorTestHelper.GetGeneratedSources(source), static x => x.Contains("global::Test.Outer.SampleDataMappers.CreateByteMapperBinding()", StringComparison.Ordinal));
+    }
+
+    // ------------------------------------------------------------
+    // Output
+    // ------------------------------------------------------------
+
+    [Fact]
+    public void UserCodeCompilesWithoutImplementationOutput()
+    {
+        var source = Entity +
+            """
+
+            [ByteMapperEndpoint]
+            public static partial class SampleDataMappers
+            {
+                [ByteReader]
+                public static partial void Read(ReadOnlySpan<byte> source, SampleData target);
+
+                [ByteWriter]
+                public static partial void Write(Span<byte> destination, SampleData source);
+            }
+
+            public static class Startup
+            {
+                public static object Create() => SampleDataMappers.CreateByteMapperBinding();
+            }
+            """;
+
+        Assert.Empty(AspNetCoreGeneratorTestHelper.GetProblemIdsWithoutImplementationOutput(source));
     }
 
     // ------------------------------------------------------------
