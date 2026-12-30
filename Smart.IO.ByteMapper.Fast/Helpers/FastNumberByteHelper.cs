@@ -587,19 +587,23 @@ internal static partial class FastNumberByteHelper
         var workSize = 0;
         var workPointer = 0;
 
-        while (lo > 0)
+        var rest = (ulong)lo;
+        while (rest > 0)
         {
-            work[workSize++] = (byte)(lo % 10);
-            lo /= 10;
+            var q = rest / 10;
+            work[workSize++] = (byte)(rest - (q * 10));
+            rest = q;
         }
 
         if (hi > 0)
         {
             workSize = 15;
-            while (hi > 0)
+            rest = (ulong)hi;
+            while (rest > 0)
             {
-                work[workSize++] = (byte)(hi % 10);
-                hi /= 10;
+                var q = rest / 10;
+                work[workSize++] = (byte)(rest - (q * 10));
+                rest = q;
             }
         }
 

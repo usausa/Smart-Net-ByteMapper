@@ -96,7 +96,9 @@ public class FastUnicodeConverterAdditionalTests
     [InlineData(4, Padding.Right, "A😀", "A")]
     [InlineData(4, Padding.Left, "A😀", "A")]
     [InlineData(6, Padding.Right, "A😀B", "A😀")]
+    [InlineData(0, Padding.Right, "A", "")]
     [InlineData(2, Padding.Right, "😀", "")]
+    [InlineData(4, Padding.Left, "😀A", "😀")]
     public void WhenWriteExceedsSizeThenSurrogatePairIsNotSplit(int size, Padding padding, string value, string expected)
     {
         var converter = new FastUnicodeConverter(size, padding: padding);
@@ -106,5 +108,15 @@ public class FastUnicodeConverterAdditionalTests
 
         Assert.DoesNotContain((byte)'#', buffer);
         Assert.Equal(expected, converter.Read(buffer));
+    }
+
+    [Fact]
+    public void WhenWriteExceedsSizeThenLoneHighSurrogateIsKept()
+    {
+        var converter = new FastUnicodeConverter(4);
+        var buffer = new byte[4];
+        converter.Write(buffer, "A\ud83dB");
+
+        Assert.Equal([0x41, 0x00, 0x3D, 0xD8], buffer);
     }
 }

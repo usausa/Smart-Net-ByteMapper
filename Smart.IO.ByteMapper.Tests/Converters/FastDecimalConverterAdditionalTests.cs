@@ -124,6 +124,8 @@ public class FastDecimalConverterAdditionalTests
     [InlineData("1", 0, 0, 0, false, "")]
     [InlineData("-79228162514264337593543950335", 30, 0, 0, false, "-79228162514264337593543950335")]
     [InlineData("-79228162514264337593543950335", 29, 0, 0, false, "-7922816251426433759354395033")]
+    [InlineData("1000000000000000", 17, 0, 0, false, " 1000000000000000")]
+    [InlineData("9000000000000001.05", 19, 2, 0, false, "9000000000000001.05")]
     public void WhenWriteThenLeadingCharactersAreKept(string value, int length, byte scale, int groupingSize, bool zerofill, string expected)
     {
         var converter = new FastDecimalConverter(length, scale, groupingSize, zerofill: zerofill);

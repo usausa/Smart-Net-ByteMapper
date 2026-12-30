@@ -16,6 +16,7 @@ public sealed class TextConverter
     private readonly int codePage;
     private readonly bool isSingleByte;
     private readonly bool isDoubleByte;
+    private readonly int directLength;
 
     public int Size => size;
 
@@ -26,6 +27,7 @@ public sealed class TextConverter
         this.codePage = encoding.CodePage;
         isSingleByte = encoding.IsSingleByte;
         isDoubleByte = this.codePage is 932 or 936 or 949 or 950;
+        directLength = isSingleByte ? size : isDoubleByte ? size / 2 : 0;
         this.trim = trim;
         this.padding = padding;
         this.filler = filler;
@@ -64,12 +66,29 @@ public sealed class TextConverter
             return;
         }
 
-        var source = value.AsSpan();
+        if (value.Length <= directLength)
+        {
+            FillPadding(destination[..size], encoding.GetBytes(value, destination));
+            return;
+        }
+
+        WriteLong(destination, value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WriteLong(Span<byte> destination, ReadOnlySpan<char> source)
+    {
+        if (isSingleByte)
+        {
+            encoding.GetBytes(source[..size], destination);
+            return;
+        }
+
         if (isDoubleByte)
         {
-            if (source.Length <= size / 2)
+            if (((size & 1) == 0) && (size > 0) && IsWide(source[0]) && IsWide(source[(size / 2) - 1]) &&
+                (encoding.GetBytes(source[..(size / 2)], destination) == size))
             {
-                FillPadding(destination[..size], encoding.GetBytes(source, destination));
                 return;
             }
 
@@ -89,6 +108,8 @@ public sealed class TextConverter
             WriteWithPooledBuffer(destination, source, maxByteCount);
         }
     }
+
+    private static bool IsWide(char value) => value is >= '\u3000' and < '\ud800';
 
     private void FillPadding(Span<byte> destination, int count)
     {
@@ -113,7 +134,7 @@ public sealed class TextConverter
     private void WriteCore(Span<byte> destination, ReadOnlySpan<char> value, Span<byte> encoded)
     {
         var count = encoding.GetBytes(value, encoded);
-        if ((count > size) && !isSingleByte)
+        if (count > size)
         {
             count = isDoubleByte && (count == value.Length * 2) ? size & ~1 : TruncateCharacter(value, encoded);
         }

@@ -119,6 +119,15 @@ public class TextConverterTests
     [InlineData(4, 950, Padding.Right, "繁a繁繁", "繁a")]
     [InlineData(9, 50220, Padding.Right, "あいう", "あ")]
     [InlineData(3, 1200, Padding.Right, "😀", "")]
+    [InlineData(3, 20127, Padding.Left, "abcd", "abc")]
+    [InlineData(3, 1252, Padding.Right, "éàüö", "éàü")]
+    [InlineData(2, 1252, Padding.Right, "a😀", "a?")]
+    [InlineData(2, 1252, Padding.Right, "あいう", "??")]
+    [InlineData(0, 1252, Padding.Right, "a", "")]
+    [InlineData(0, 932, Padding.Right, "あ", "")]
+    [InlineData(6, 932, Padding.Left, "あいうえ", "あいう")]
+    [InlineData(6, 932, Padding.Left, "あaいう", "あaい")]
+    [InlineData(4, 932, Padding.Right, "〜あい", "?あ")]
     public void WhenWriteExceedsSizeThenCharacterIsNotSplit(int size, int codePage, Padding padding, string value, string expected)
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);

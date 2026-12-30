@@ -65,26 +65,31 @@ public sealed class FastUnicodeConverter
             return;
         }
 
-        var byteLen = value.Length * 2;
-        if ((byteLen > size) && (size > 0) && Char.IsSurrogatePair(value, (size / 2) - 1))
+        var source = value.AsSpan();
+        if (source.Length > size / 2)
         {
-            byteLen = size - 2;
+            source = source[..(size / 2)];
+            if ((source.Length > 0) && Char.IsHighSurrogate(source[^1]) && Char.IsLowSurrogate(value[source.Length]))
+            {
+                source = source[..^1];
+            }
         }
 
-        if (byteLen >= size)
+        var text = MemoryMarshal.AsBytes(source);
+        if (text.Length == size)
         {
-            MemoryMarshal.Cast<char, byte>(value.AsSpan(0, size / 2)).CopyTo(destination);
+            text.CopyTo(destination);
         }
         else if (padding == Padding.Right)
         {
-            MemoryMarshal.Cast<char, byte>(value.AsSpan(0, byteLen / 2)).CopyTo(destination[..byteLen]);
-            MemoryMarshal.Cast<byte, char>(destination[byteLen..]).Fill(filler);
+            text.CopyTo(destination);
+            MemoryMarshal.Cast<byte, char>(destination[text.Length..]).Fill(filler);
         }
         else
         {
-            var pad = size - byteLen;
+            var pad = size - text.Length;
             MemoryMarshal.Cast<byte, char>(destination[..pad]).Fill(filler);
-            MemoryMarshal.Cast<char, byte>(value.AsSpan(0, byteLen / 2)).CopyTo(destination[pad..]);
+            text.CopyTo(destination[pad..]);
         }
     }
 }
