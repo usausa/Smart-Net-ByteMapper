@@ -4,7 +4,7 @@ using Smart.IO.ByteMapper;
 
 // Layout: 59 bytes (57 data + 2 bytes CRLF delimiter)
 // Code(0,13) + Name(13,20) + Qty(33,6) + Price(39,10) + Date(49,8)
-[Map(59)]
+[Map(59, Delimiter = new byte[] { 0x0D, 0x0A })]
 public sealed class SampleData
 {
     [MapText(0, 13)]
