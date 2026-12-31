@@ -116,6 +116,7 @@ internal static partial class FastNumberByteHelper
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static unsafe bool IsSafeDigits(byte* p, byte* pEnd)
     {
         if (p == pEnd)
@@ -549,7 +550,8 @@ internal static partial class FastNumberByteHelper
         bool zerofill,
         byte filler)
     {
-        var bits = Decimal.GetBits(value);
+        Span<int> bits = stackalloc int[4];
+        Decimal.GetBits(value, bits);
         var negative = (bits[3] & NegativeBitFlag) != 0;
         var decimalScale = (bits[3] >> 16) & 0x7F;
 
